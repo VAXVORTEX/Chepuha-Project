@@ -848,10 +848,7 @@ function App() {
     setIsGeneratingQuestions(true);
     setAppState(prev => ({ ...prev, error: "" }));
     try {
-      const questions = await generateCustomQuestions(customTopic, gameLength, language as 'uk' | 'en');
-      
-      const packedTemplate = `custom_ai|${gameLength}|${storyMode ? '1' : '0'}|${hintsEnabled ? '1' : '0'}|${colorHighlight ? '1' : '0'}|${customTopic}|${questions.join('|')}`;
-
+      const packedTemplate = `custom_ai|${gameLength}|${storyMode ? '1' : '0'}|${hintsEnabled ? '1' : '0'}|${colorHighlight ? '1' : '0'}|${customTopic}`;
       const newSession = await createGameSession({
         session_name: roomCode,
         max_players: 12,
@@ -1033,13 +1030,13 @@ function App() {
     if (!sessionId) return;
     setAppState(prev => ({ ...prev, isStartingGame: true }));
     
+    // Даем браузеру время отрендерить состояние "Завантаження" перед тяжелыми запросами
+    await new Promise(resolve => setTimeout(resolve, 50));
+    
     // Ping Hugging Face space with the base voice to wake it up and load Silero
     fetch(`https://kikk22320-chepuha-tts.hf.space/tts?text=а&voice=mykyta`).catch(() => {});
     
     try {
-      // Искусственная задержка для отображения анимации загрузки
-      await new Promise(resolve => setTimeout(resolve, 2500));
-
       let gameTemplate = activeTemplate;
       let finalTemplateKey = selectedTemplate;
       
@@ -1053,34 +1050,26 @@ function App() {
       
       if (selectedTemplate === 'custom_ai' && session?.template && session.template.startsWith('custom_ai|')) {
         const parts = session.template.split('|');
-        if (parts.length > 5) {
-          packed = `${finalTemplateKey}|${gameLength}|${storyMode ? '1' : '0'}|${hintsEnabled ? '1' : '0'}|${colorHighlight ? '1' : '0'}|${parts.slice(5).join('|')}`;
+        const topic = parts[5] || customTopic || 'Своя гра';
+        
+        let generatedQuestions: string[] = [];
+        if (parts.length > 6) {
+          generatedQuestions = parts.slice(6);
+        } else {
+          generatedQuestions = await generateCustomQuestions(topic, gameLength, language as 'uk' | 'en');
         }
+        
+        packed = `${finalTemplateKey}|${gameLength}|${storyMode ? '1' : '0'}|${hintsEnabled ? '1' : '0'}|${colorHighlight ? '1' : '0'}|${topic}|${generatedQuestions.join('|')}`;
+        gameTemplate = { ...gameTemplate, questions: generatedQuestions, questionTypes: generatedQuestions };
       }
       
       await updateGameSession(sessionId, { template: packed });
-
-      let initialAiQuestion = "";
-      if (selectedTemplate === 'custom_ai' && isGroqAvailable()) {
-         try {
-             const tGeneral = t('GENERAL') as string;
-             initialAiQuestion = await generateNextQuestion(
-                 customTopic || tGeneral || 'Своя гра', 
-                 [], 
-                 [], 
-                 { currentRound: 1, gameLength, isSolo: players.length === 1 }, 
-                 language as 'uk'|'en'
-             );
-         } catch(e) {
-             console.error("Failed to generate initial AI question:", e);
-         }
-      }
 
       const sheetsToCreate = players.map(p => ({
         game_session_id: sessionId,
         player_id: p.id,
         storysheets_status: 'in_progress' as StorySheetStatus,
-        current_ai_question: initialAiQuestion
+        current_ai_question: null
       }));
 
       const createdSheets = await createStorySheetsBatch(sheetsToCreate);

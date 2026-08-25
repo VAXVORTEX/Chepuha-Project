@@ -91,8 +91,7 @@
 
 .dots {
   display: inline-flex;
-  margin-left: 10px;
-  @include font-pangolin(80);
+  margin-left: 5px;
 
   span {
     animation: dot-blink 1.5s infinite both;
