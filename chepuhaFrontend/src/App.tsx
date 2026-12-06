@@ -848,7 +848,8 @@ function App() {
     setIsGeneratingQuestions(true);
     setAppState(prev => ({ ...prev, error: "" }));
     try {
-      const packedTemplate = `custom_ai|${gameLength}|${storyMode ? '1' : '0'}|${hintsEnabled ? '1' : '0'}|${colorHighlight ? '1' : '0'}|${customTopic}`;
+      const safeTopic = customTopic.trim().replace(/\|/g, ' - ');
+      const packedTemplate = `custom_ai|${gameLength}|${storyMode ? '1' : '0'}|${hintsEnabled ? '1' : '0'}|${colorHighlight ? '1' : '0'}|${safeTopic}`;
       const newSession = await createGameSession({
         session_name: roomCode,
         max_players: 12,
@@ -1048,17 +1049,20 @@ function App() {
       
       let packed = `${finalTemplateKey}|${gameLength}|${storyMode ? '1' : '0'}|${hintsEnabled ? '1' : '0'}|${colorHighlight ? '1' : '0'}`;
       
+      let firstAiQuestion: string | null = null;
       if (selectedTemplate === 'custom_ai' && session?.template && session.template.startsWith('custom_ai|')) {
         const parts = session.template.split('|');
-        const topic = parts[5] || customTopic || 'Своя гра';
+        const topic = (parts[5] || customTopic || 'Своя гра').replace(/\|/g, ' - ').trim();
         
         let generatedQuestions: string[] = [];
         if (parts.length > 6) {
-          generatedQuestions = parts.slice(6);
-        } else {
+          generatedQuestions = parts.slice(6).map(q => q.replace(/\|/g, ' - ').trim()).filter(Boolean);
+        }
+        if (generatedQuestions.length < gameLength) {
           generatedQuestions = await generateCustomQuestions(topic, gameLength, language as 'uk' | 'en');
         }
         
+        firstAiQuestion = generatedQuestions[0] || null;
         packed = `${finalTemplateKey}|${gameLength}|${storyMode ? '1' : '0'}|${hintsEnabled ? '1' : '0'}|${colorHighlight ? '1' : '0'}|${topic}|${generatedQuestions.join('|')}`;
         gameTemplate = { ...gameTemplate, questions: generatedQuestions, questionTypes: generatedQuestions };
       }
@@ -1069,7 +1073,7 @@ function App() {
         game_session_id: sessionId,
         player_id: p.id,
         storysheets_status: 'in_progress' as StorySheetStatus,
-        current_ai_question: null
+        current_ai_question: firstAiQuestion
       }));
 
       const createdSheets = await createStorySheetsBatch(sheetsToCreate);
@@ -1256,7 +1260,12 @@ function App() {
         story_sheet_id: targetSheet,
       });
 
-      if (activeTemplate.id === 'custom_ai' && targetSheet && currentRound < gameLength && isGroqAvailable()) {
+      if (activeTemplate.id === 'custom_ai' && targetSheet && currentRound < parsedGameLength && isGroqAvailable()) {
+        const resolvedTopic = (actualTemplateKey === 'custom_ai' && tParts[5])
+          ? tParts[5]
+          : (customTopic || activeTemplate.name || 'Своя гра');
+        const plannedNextQuestion = activeTemplate.questions?.[currentRound] || null;
+
         (async () => {
           try {
             const [{ data: sheetData }, { data: myData }] = await Promise.all([
@@ -1265,11 +1274,12 @@ function App() {
             ]);
             const sheetAnswers = (sheetData || []).map(a => a.answer_text);
             const myAnswers = (myData || []).map(a => a.answer_text);
-            const roundInfo = { currentRound, gameLength, isSolo: (players || []).length === 1 };
-            const nextQ = await generateNextQuestion(customTopic || 'Своя гра', sheetAnswers, myAnswers, roundInfo, language as 'uk' | 'en');
-            await updateStorySheetQuestion(targetSheet, nextQ);
+            const roundInfo = { currentRound, gameLength: parsedGameLength, isSolo: (players || []).length === 1 };
+            const nextQ = await generateNextQuestion(resolvedTopic, sheetAnswers, myAnswers, roundInfo, language as 'uk' | 'en');
+            await updateStorySheetQuestion(targetSheet, nextQ || plannedNextQuestion);
           } catch(e) {
             console.error("AI question error:", e);
+            await updateStorySheetQuestion(targetSheet, plannedNextQuestion).catch(() => {});
           }
         })();
       }

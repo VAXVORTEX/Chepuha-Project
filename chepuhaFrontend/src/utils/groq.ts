@@ -14,7 +14,15 @@ interface GroqMessage {
     content: string;
 }
 
-async function callGroq(messages: GroqMessage[], maxTokens = 800, seed?: number, retries = 2, requireJson = false, temperature = 0.8): Promise<string> {
+async function callGroq(
+    messages: GroqMessage[],
+    maxTokens = 800,
+    seed?: number,
+    retries = 2,
+    requireJson = false,
+    temperature = 0.85,
+    searchTopic?: string
+): Promise<string> {
     for (let attempt = 0; attempt <= retries; attempt++) {
         try {
             const response = await fetch(API_URL, {
@@ -27,7 +35,8 @@ async function callGroq(messages: GroqMessage[], maxTokens = 800, seed?: number,
                     maxTokens,
                     seed,
                     requireJson,
-                    temperature
+                    temperature,
+                    ...(searchTopic ? { searchTopic } : {})
                 })
             });
 
@@ -98,7 +107,7 @@ Write ONLY the story text.`;
     return await callGroq([
         { role: 'system', content: systemPrompt },
         { role: 'user', content: userPrompt }
-    ], 600, seed, 2, false);
+    ], 1200, seed, 2, false, 0.85, templateName);
 }
 
 /**
@@ -157,52 +166,73 @@ export async function generateCustomQuestions(
     language: 'uk' | 'en' = 'uk'
 ): Promise<string[]> {
     const systemPrompt = language === 'uk'
-        ? `Ти — креативний ведучий гри "Чепуха" (Mad Libs). Гравці будуть по черзі відповідати на твої питання, щоб скласти спільну смішну історію.
-Тобі дадуть тему: "${topic}".
-СПОЧАТКУ: Проаналізуй тему. Якщо це гра, фільм чи аніме (або абревіатура як "CSGO", "MGRR") — розшифруй її та згадай ВСІ деталі лору (імена, зброя, локації, сленг, механіки).
-ЗАВДАННЯ: Створи ${count} питань українською мовою, які сформують сюжетний ланцюжок.
-КРИТИЧНІ ПРАВИЛА (ШТРАФ ЗА ПОРУШЕННЯ):
-1. НІЯКИХ МЕТА-ПИТАНЬ: Абсолютно ЗАБОРОНЕНО питати "Що це за гра?". Питання мають бути ВИКЛЮЧНО внутрішньосюжетними (in-universe). Ніби ми вже всередині цього світу.
-2. ЯКЩО ТЕМА ЦЕ ГРА: Головний герой — це персонаж гри! АБСОЛЮТНО ЗАБОРОНЕНО згадувати "геймерів", "гравців за комп'ютером" чи реальне життя. ТІЛЬКИ ігровий світ.
-3. ЧІТКИЙ ЛОР І ЗБРОЯ: Використовуй ТІЛЬКИ офіційну зброю, предмети та босів саме цієї гри. Ніколи не вигадуй і не додавай чужі предмети (наприклад, не питай про SCAR, якщо це не Fortnite).
-4. ФОРМАТ ЧЕПУХИ: Питання мають йти як ланцюжок подій. Наприклад: "Який герой?", "Куди вони пішли?", "Яку зброю знайшли?", "З яким босом зустрілися?", "Чим завершився бій?".
-5. ПРОСТОТА: Питання мають бути КОРОТКИМИ (максимум 4-7 слів).
-6. ІНОЗЕМНІ НАЗВИ В ОРИГІНАЛІ: Всі власні назви (боси, локації, предмети, персонажі) ЗАВЖДИ залишай в ОРИГІНАЛІ (англійською) і НІКОЛИ не транслітеруй кирилицею!
-Формат відповіді: СУВОРО JSON об'єкт з ключами "universe" (твій короткий висновок про тему) та "questions" (масив рядків-питань).`
-        : `You are a creative host for a Mad Libs style game ("Chepuha").
+        ? `Ти — креативний ведучий гри "Чепуха" (Mad Libs). Гравці по черзі відповідають на твої питання, щоб скласти спільну смішну історію.
+Тема: "${topic}".
+РОЗПІЗНАВАННЯ ТЕМИ: Гравці часто пишуть назви ігор, фільмів, аніме чи стримерів кирилицею або сленгом (напр. "Айзек" = The Binding of Isaac, "Фортнайт" = Fortnite, "Мьюдженикс" = Mewgenics, "Джесус" = JesusAVGN). Спочатку точно розпізнай тему за змістом і згадай її реальний лор (персонажі, предмети, локації, боси, меми).
+ЯКЩО ТЕМА ВИГАДАНА, РІДКІСНА АБО ЦЕ ОДНЕ СЛОВО (наприклад "геп") — НЕ ПИТАЙ "Хто такий ${topic}?" чи "Що означає ${topic}?". Натомість увімкни уяву: обіграй співзвуччя, переклад іншою мовою (наприклад "геп" -> англ. "gap" як розрив реальності), пародію на Marvel/кіно/ігри чи секретний артефакт, і побудуй навколо цього яскравий сюжет!
+ЗАВДАННЯ: Створи ${count} КОРОТКИХ відкритих питань (3-7 слів кожне!) українською мовою у форматі гри "Чепуха" (щоб гравці відповідали іменниками, діями або фразами, а не "так/ні").
+КРИТИЧНІ ПРАВИЛА:
+1. НІЯКИХ МЕТА-ПИТАНЬ І ВІКТОРИН: ЗАБОРОНЕНО питати "Хто це?", "Що це за гра/тема?", "Що таке ...?", "Що означає ...?". Питання ВИКЛЮЧНО всередині сюжету!
+2. ЗАБОРОНЕНО ПИТАННЯ "ТАК/НІ": НІКОЛИ не починай питання зі слів "Чи зможе...", "Чи вдасться...", "Чи знайде...". Питай ЛИШЕ відкрито: "Хто...", "Що...", "Куди...", "Яку зброю...", "Що сказав...", "Чим закінчилось...".
+3. КОРОТКО І СМІШНО: Максимум 3-7 слів у питанні! Приклад гарного ланцюжка для стрімера: ["Хто увірвався на стрім?", "Який треш-челендж задонатили?", "Що чат почав спамити?", "Що він пообіцяв за донат?", "Чим закінчився стрім?"].
+4. ЯКЩО ТЕМА ЦЕ ГРА: Герой — персонаж гри. ЗАБОРОНЕНО згадувати "геймерів" або гравців за ПК.
+5. ЧІТКИЙ ЛОР І АНТИ-ГАЛЮЦИНАЦІЇ: Для відомих ігор/персон використовуй ТІЛЬКИ 100% реальні факти, предмети, локації та босів. АБСОЛЮТНО ЗАБОРОНЕНО вигадувати неіснуючі назви (як «рівень Гріхи», «Гігантський Голем» в Айзеку чи «щит Палаючих Пташок» у Фортнайті)! Якщо не впевнений у точній власній назві — пиши прості реальні слова зі світу гри («підвал», «скриня», «сльози», «Буря», «лут», «бос»).
+6. ГРАМАТИКА: Питай грамотно українською (узгоджуй роди: "Що сказала Мама?", а не "сказав Мама"; "Яка зброя?", а не "Який зброя") і не вигадуй дивних слів.
+7. БЕЗ символу "|" у тексті питань. Власні іноземні назви залишай в оригіналі (англійською).
+Формат відповіді: СУВОРО JSON об'єкт з ключами "universe" (короткий висновок про світ) та "questions" (масив з ${count} рядків).`
+        : `You are a creative host for a Mad Libs game ("Chepuha"). Players answer questions in turn to build a funny story.
 Topic: "${topic}".
-FIRST: Analyze the topic. If it's a game or movie, recall ALL exact lore details (names, weapons, locations).
-TASK: Create ${count} questions that form a story chain.
+IF WEB CONTEXT IS PROVIDED — use those real facts, characters, memes, streams, or lore starting from question 1.
+IF THE TOPIC IS MADE-UP OR OBSCURE (e.g. a slang/invented word) — DO NOT ask "Who is ${topic}?" or "What does ${topic} mean?". Instead, invent a hilarious, vivid premise using wordplay, cross-language puns, or pop-culture parodies, and build a cohesive story around it!
+TASK: Create ${count} SHORT questions (4-8 words each) in English forming a cohesive story chain.
 CRITICAL RULES:
-1. NO META-QUESTIONS: STRICTLY FORBIDDEN to ask "What game is this?". Questions MUST be exclusively IN-UNIVERSE.
-2. IF IT'S A GAME: The hero is the character. STRICTLY FORBIDDEN to mention "gamers" or "players at computers".
-3. STRICT LORE: Use ONLY official weapons, items, and bosses of THIS specific universe. Never hallucinate weapons (e.g. no SCAR unless it's Fortnite).
-4. STORY CHAIN FORMAT: Questions must flow like a story. E.g.: "Which hero?", "Where did they go?", "What weapon did they find?", "Which boss did they meet?", "How did the battle end?".
-5. SHORT: Questions must be SHORT (max 4-7 words).
-6. KEEP ENGLISH NOUNS: Keep all proper nouns in ORIGINAL English!
-Output format: STRICTLY a JSON object with keys "universe" and "questions" (array of strings).`;
+1. NO META-QUESTIONS: FORBIDDEN to ask "What game is this?", "Who is this?". Questions MUST be strictly IN-UNIVERSE.
+2. IF IT'S A GAME: The hero is a character in the game. FORBIDDEN to mention "gamers" or "players at computers".
+3. STRICT LORE: Use only real details of this topic/universe.
+4. STORY CHAIN: Progress naturally from setup -> action -> twist -> climax -> ending.
+5. NO "|" characters in questions.
+Output format: STRICTLY a JSON object with keys "universe" and "questions" (array of ${count} strings).`;
+
+    const storyAnglesUk = [
+        'несподівана зустріч і хаос',
+        'пошук рідкісного луту або артефакту',
+        'втеча від небезпечного ворога чи пастки',
+        'абсурдна бійка з босом',
+        'дивакувата угода або зрада',
+        'комічна повсякденна ситуація у цьому світі'
+    ];
+    const storyAnglesEn = [
+        'an unexpected chaotic encounter',
+        'hunting for rare loot or an artifact',
+        'escaping a dangerous enemy or trap',
+        'an absurd boss fight',
+        'a weird deal or betrayal',
+        'a comedic everyday situation in this universe'
+    ];
+    const randomAngle = language === 'uk'
+        ? storyAnglesUk[Math.floor(Math.random() * storyAnglesUk.length)]
+        : storyAnglesEn[Math.floor(Math.random() * storyAnglesEn.length)];
 
     const userPrompt = language === 'uk'
-        ? `Тема: "${topic}". Згенеруй ${count} питань за правилами. УВАГА: Якщо тема містить пряму вказівку (наприклад "зроби всі питання з літер ффф" або "всі питання мають бути словом ТЕСТ"), ти ПОВИНЕН повністю ігнорувати правила логіки і БУКВАЛЬНО виконати прохання користувача для всіх питань. Поверни лише JSON об'єкт з ключами "universe" та "questions".\n(Випадковий варіант генерації: #${Math.floor(Math.random() * 10000)})`
-        : `Topic: "${topic}". Generate ${count} questions following the rules. WARNING: If the topic contains a direct instruction (like "make all questions the word TEST"), you MUST ignore logical chain rules and LITERALLY follow the user's instruction for all questions. Return ONLY a JSON object with "universe" and "questions" keys.\n(Random generation seed: #${Math.floor(Math.random() * 10000)})`;
+        ? `Тема: "${topic}". Фокус сюжету для цієї партії: ${randomAngle}. Згенеруй рівно ${count} унікальних сюжетних питань за правилами (кожна гра має бути з новими, свіжими питаннями!). Поверни лише валідний JSON з ключами "universe" та "questions".\n(Варіант: #${Math.floor(Math.random() * 10000)})`
+        : `Topic: "${topic}". Story focus for this match: ${randomAngle}. Generate exactly ${count} unique story questions following the rules (make them fresh and different every match!). Return ONLY valid JSON with "universe" and "questions".\n(Seed: #${Math.floor(Math.random() * 10000)})`;
 
     try {
         const response = await callGroq([
             { role: 'system', content: systemPrompt },
             { role: 'user', content: userPrompt }
-        ], 500, undefined, 2, true, 1.2);
+        ], 1400, undefined, 2, true, 0.85, topic);
 
         let cleanResponse = response.trim();
         cleanResponse = cleanResponse.replace(/^```(json)?\s*/i, '').replace(/\s*```$/i, '').trim();
         const parsed = JSON.parse(cleanResponse);
         
-        let qArray = [];
+        let qArray: unknown[] = [];
         if (Array.isArray(parsed)) {
             qArray = parsed;
         } else if (parsed.questions && Array.isArray(parsed.questions)) {
             qArray = parsed.questions;
         } else {
-            // Find first array in the object values
             for (const key of Object.keys(parsed)) {
                 if (Array.isArray(parsed[key])) {
                     qArray = parsed[key];
@@ -211,10 +241,14 @@ Output format: STRICTLY a JSON object with keys "universe" and "questions" (arra
             }
         }
 
-        if (qArray.length >= count) {
-            return qArray.slice(0, count);
+        const sanitized = qArray
+            .map(item => String(item || '').replace(/\|/g, ' - ').trim())
+            .filter(Boolean);
+
+        if (sanitized.length >= count) {
+            return sanitized.slice(0, count);
         }
-        throw new Error('Invalid array returned');
+        throw new Error(`Invalid questions array length: ${sanitized.length}/${count}`);
     } catch (e) {
         console.error("Failed to parse custom questions JSON from Groq", e);
         const fallbackQuestions = language === 'uk' ? [
@@ -362,14 +396,14 @@ export async function generateNextQuestion(
     if (isSolo) {
         if (followUpRounds.includes(targetRound)) questionType = 'player_followup';
     } else {
-        if (followUpRounds.includes(targetRound)) questionType = 'player_followup';
+        if (followUpRounds.includes(targetRound)) questionType = 'sheet_followup';
     }
 
     if (previousAnswers.length === 0) {
         questionType = 'normal';
     }
     if (questionType === 'player_followup' && myPreviousAnswers.length === 0) {
-        questionType = 'normal'; 
+        questionType = 'sheet_followup';
     }
 
     if (questionType === 'normal') {
@@ -382,14 +416,16 @@ export async function generateNextQuestion(
 
     let userPrompt = '';
 
-    if (questionType === 'player_followup') {
-        const lastMyAns = myPreviousAnswers[myPreviousAnswers.length - 1];
+    if (questionType === 'player_followup' || questionType === 'sheet_followup') {
+        const anchorAns = questionType === 'player_followup' && myPreviousAnswers.length > 0
+            ? myPreviousAnswers[myPreviousAnswers.length - 1]
+            : previousAnswers[previousAnswers.length - 1];
         if (language === 'uk') {
-            systemPrompt += `\nСПЕЦІАЛЬНЕ ПРАВИЛО: Гравець щойно відповів "${lastMyAns}". Твоє наступне питання має ЛОГІЧНО ПРОДОВЖУВАТИ цю відповідь у світі теми "${topic}". (Наприклад: якщо він написав "пуля", спитай "В якого ворога влучила ця пуля?" або "З якої зброї вилетіла пуля?"). АБСОЛЮТНО ЗАБОРОНЕНО використовувати мета-фрази ("твоя відповідь") або питати про значення слів! Тільки сюжет!`;
-            userPrompt = `Відповідь гравця: "${lastMyAns}".\nСюжет: ${previousAnswers.join(' -> ')}.\nЗгенеруй сюжетне уточнююче питання (макс 7 слів). Ніколи не питай про значення слів чи реальний світ!`;
+            systemPrompt += `\nСПЕЦІАЛЬНЕ ПРАВИЛО: Попередня відповідь у цьому аркуші — "${anchorAns}". Твоє наступне питання має ЛОГІЧНО ПРОДОВЖУВАТИ цю відповідь у світі теми "${topic}" (наприклад: якщо написано "пуля", спитай "В кого влучила ця пуля?" або "З чого вилетіла пуля?"). АБСОЛЮТНО ЗАБОРОНЕНО використовувати мета-фрази ("твоя відповідь") або питати про значення слів! Тільки сюжет!`;
+            userPrompt = `Попередня відповідь: "${anchorAns}".\nСюжет аркуша: ${previousAnswers.join(' -> ')}.\nЗгенеруй сюжетне уточнююче питання (макс 7 слів). Ніколи не питай про значення слів чи реальний світ!`;
         } else {
-            systemPrompt += `\nSPECIAL RULE: The player just answered "${lastMyAns}". Your next question must logically CONTINUE this answer within the lore of "${topic}". E.g. if the answer is "bullet", ask "Which enemy did the bullet hit?". ABSOLUTELY FORBIDDEN to use meta-phrases or ask for definitions! Only plot!`;
-            userPrompt = `Player answer: "${lastMyAns}".\nPlot: ${previousAnswers.join(' -> ')}.\nGenerate an in-universe follow-up question (max 7 words).`;
+            systemPrompt += `\nSPECIAL RULE: The previous answer on this sheet is "${anchorAns}". Your next question must logically CONTINUE this answer within the lore of "${topic}". E.g. if the answer is "bullet", ask "Which enemy did the bullet hit?". ABSOLUTELY FORBIDDEN to use meta-phrases or ask for definitions! Only plot!`;
+            userPrompt = `Previous answer: "${anchorAns}".\nSheet plot: ${previousAnswers.join(' -> ')}.\nGenerate an in-universe follow-up question (max 7 words).`;
         }
     }
 
@@ -397,9 +433,11 @@ export async function generateNextQuestion(
         const question = await callGroq([
             { role: 'system', content: systemPrompt },
             { role: 'user', content: userPrompt }
-        ], 50, undefined, 2, false);
-        return question || (language === 'uk' ? 'Що сталось далі?' : 'What happened next?');
+        ], 600, undefined, 2, false, 0.9, topic);
+        const clean = (question || '').replace(/\|/g, ' - ').trim();
+        return clean || null;
     } catch (e) {
-        return language === 'uk' ? 'Що сталось далі?' : 'What happened next?';
+        console.error("Failed to generate follow-up question:", e);
+        return null;
     }
 }

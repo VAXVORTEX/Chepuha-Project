@@ -1,4 +1,7 @@
 export default async function handler(req, res) {
+    if (res.setHeader) {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    }
     // В Vercel серверні функції мають доступ до process.env
     const SUPABASE_URL = process.env.VITE_SUPABASE_URL;
     const SUPABASE_ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY;
@@ -8,9 +11,9 @@ export default async function handler(req, res) {
     }
 
     try {
-        // Робимо справжній запит до БД: читаємо лише 1 рядок з таблиці games
+        // Робимо справжній запит до БД: читаємо лише 1 рядок з таблиці game_sessions
         // Це гарантовано реєструється як активність бази даних у Supabase
-        const response = await fetch(`${SUPABASE_URL}/rest/v1/games?select=id&limit=1`, {
+        const response = await fetch(`${SUPABASE_URL}/rest/v1/game_sessions?select=id&limit=1`, {
             headers: {
                 'apikey': SUPABASE_ANON_KEY,
                 'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
