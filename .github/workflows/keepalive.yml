@@ -11,18 +11,29 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Ping Supabase game_sessions directly
-        if: ${{ secrets.SUPABASE_URL != '' && secrets.SUPABASE_ANON_KEY != '' }}
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "SUPABASE_URL or SUPABASE_ANON_KEY secret is not set; skipping direct Supabase ping."
+            exit 0
+          fi
           status=$(curl -s -o /dev/null -w "%{http_code}" \
-            "${{ secrets.SUPABASE_URL }}/rest/v1/game_sessions?select=id&limit=1" \
-            -H "apikey: ${{ secrets.SUPABASE_ANON_KEY }}" \
-            -H "Authorization: Bearer ${{ secrets.SUPABASE_ANON_KEY }}")
+            "${SUPABASE_URL}/rest/v1/game_sessions?select=id&limit=1" \
+            -H "apikey: ${SUPABASE_ANON_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_ANON_KEY}")
           echo "Supabase REST status: $status"
           test "$status" -eq 200
 
       - name: Ping Vercel /api/keepalive endpoint
-        if: ${{ secrets.VERCEL_KEEPALIVE_URL != '' }}
+        env:
+          VERCEL_KEEPALIVE_URL: ${{ secrets.VERCEL_KEEPALIVE_URL }}
         run: |
-          status=$(curl -s -o /dev/null -w "%{http_code}" "${{ secrets.VERCEL_KEEPALIVE_URL }}")
+          if [ -z "$VERCEL_KEEPALIVE_URL" ]; then
+            echo "VERCEL_KEEPALIVE_URL secret is not set; skipping Vercel ping."
+            exit 0
+          fi
+          status=$(curl -s -o /dev/null -w "%{http_code}" "${VERCEL_KEEPALIVE_URL}")
           echo "Vercel keepalive status: $status"
           test "$status" -eq 200
