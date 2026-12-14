@@ -29,7 +29,7 @@ export async function getGameSession(id: string): Promise<GameSession> {
             story_sheets (*)
         `)
         .eq('id', id)
-        .single();
+        .maybeSingle();
     if (error) throw error;
     return data as GameSession;
 }

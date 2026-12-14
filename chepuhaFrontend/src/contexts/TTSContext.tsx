@@ -18,7 +18,7 @@ export interface TTSContextProps {
 
 const TTSContext = createContext<TTSContextProps | undefined>(undefined);
 
-const CHUNK_MAX_LENGTH = 1100;
+const CHUNK_MAX_LENGTH = 450;
 
 function splitTextIntoChunks(text: string): string[] {
     const sentences = text.match(/[^.!?]+[.!?]*/g) || [text];
@@ -52,9 +52,13 @@ export const TTSProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     const playAbortControllerRef = React.useRef<AbortController | null>(null);
     const currentPlayIdRef = React.useRef<number>(0);
     const stopPlaybackRef = React.useRef<(() => void) | null>(null);
+    const hfDownUntilRef = React.useRef<number>(0);
 
     const stopTTS = useCallback(() => {
         currentPlayIdRef.current = 0;
+        if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+            window.speechSynthesis.cancel();
+        }
         if (audioRef.current) {
             audioRef.current.pause();
             audioRef.current.currentTime = 0;
@@ -76,8 +80,12 @@ export const TTSProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
     const preloadTTS = useCallback(async (text: string, voice?: string, signal?: AbortSignal) => {
         if (!text) return;
-        const cleanText = text.replace(/<[^>]*>?/gm, '').replace(/!/g, '!!!');
+        const cleanText = text.replace(/<[^>]*>?/gm, '').replace(/!{2,}/g, '!');
         if (!cleanText.trim()) return;
+        if (Date.now() < hfDownUntilRef.current) {
+            setLoadingProgress(100);
+            return;
+        }
 
         const targetVoice = voice || currentVoice;
         const chunks = splitTextIntoChunks(cleanText);
@@ -90,59 +98,68 @@ export const TTSProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             setLoadingProgress(Math.round(currentFake));
         }, 300);
 
-        for (const chunk of chunks) {
-            if (signal?.aborted) break;
-            const cacheKey = `${chunk}_${targetVoice}`;
-            
-            if (blobCache.current.has(cacheKey)) {
-                loadedChunks++;
-                setLoadingProgress(Math.round((loadedChunks / chunks.length) * 100));
-                continue;
-            }
-            if (preloadPromises.current.has(cacheKey)) {
-                await preloadPromises.current.get(cacheKey);
-                loadedChunks++;
-                setLoadingProgress(Math.round((loadedChunks / chunks.length) * 100));
-                continue;
-            }
+        // Preload chunks in parallel batches of 2 for 2x faster TTS readiness
+        for (let idx = 0; idx < chunks.length; idx += 2) {
+            if (signal?.aborted || Date.now() < hfDownUntilRef.current) break;
+            const batch = chunks.slice(idx, idx + 2);
+            await Promise.all(batch.map(async (chunk) => {
+                if (signal?.aborted || Date.now() < hfDownUntilRef.current) return;
+                const cacheKey = `${chunk}_${targetVoice}`;
 
-            const promise = (async () => {
-                const finalText = prepareTextForTTS(chunk);
-                for (let attempt = 0; attempt < 3; attempt++) {
-                    try {
-                        const response = await fetch(`https://kikk22320-chepuha-tts.hf.space/tts`, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ text: finalText, voice: targetVoice }),
-                            signal 
-                        });
-                        if (response.ok) {
-                            const blob = await response.blob();
-                            const url = URL.createObjectURL(blob);
-                            blobCache.current.set(cacheKey, url);
-                            setCachedKeys(prev => new Set(prev).add(cacheKey));
-                            return;
-                        }
-                        if (response.status >= 500 && attempt < 2) {
-                            await new Promise(r => setTimeout(r, 2000 * (attempt + 1)));
-                            continue;
-                        }
-                    } catch (e: any) {
-                        if (e.name === 'AbortError') return;
-                        if (attempt < 2) {
-                            await new Promise(r => setTimeout(r, 2000 * (attempt + 1)));
-                            continue;
+                if (blobCache.current.has(cacheKey)) {
+                    loadedChunks++;
+                    setLoadingProgress(Math.round((loadedChunks / chunks.length) * 100));
+                    return;
+                }
+                if (preloadPromises.current.has(cacheKey)) {
+                    await preloadPromises.current.get(cacheKey);
+                    loadedChunks++;
+                    setLoadingProgress(Math.round((loadedChunks / chunks.length) * 100));
+                    return;
+                }
+
+                const promise = (async () => {
+                    const finalText = prepareTextForTTS(chunk);
+                    for (let attempt = 0; attempt < 2; attempt++) {
+                        try {
+                            const response = await fetch(`https://kikk22320-chepuha-tts.hf.space/tts`, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ text: finalText, voice: targetVoice }),
+                                signal
+                            });
+                            if (response.ok) {
+                                const blob = await response.blob();
+                                const url = URL.createObjectURL(blob);
+                                blobCache.current.set(cacheKey, url);
+                                setCachedKeys(prev => new Set(prev).add(cacheKey));
+                                return;
+                            }
+                            if (response.status === 503 || response.status === 404) {
+                                hfDownUntilRef.current = Date.now() + 60000;
+                                return;
+                            }
+                            if (response.status >= 500 && attempt < 1) {
+                                await new Promise(r => setTimeout(r, 1500));
+                                continue;
+                            }
+                        } catch (e: any) {
+                            if (e.name === 'AbortError') return;
+                            if (attempt < 1) {
+                                await new Promise(r => setTimeout(r, 1500));
+                                continue;
+                            }
                         }
                     }
-                }
-            })();
-            
-            preloadPromises.current.set(cacheKey, promise);
-            await promise;
-            preloadPromises.current.delete(cacheKey);
-            loadedChunks++;
-            currentFake = Math.max(currentFake, Math.round((loadedChunks / chunks.length) * 100));
-            setLoadingProgress(Math.round(currentFake));
+                })();
+
+                preloadPromises.current.set(cacheKey, promise);
+                await promise;
+                preloadPromises.current.delete(cacheKey);
+                loadedChunks++;
+                currentFake = Math.max(currentFake, Math.round((loadedChunks / chunks.length) * 100));
+                setLoadingProgress(Math.round(currentFake));
+            }));
         }
         
         clearInterval(fakeProgressInterval);
@@ -151,10 +168,11 @@ export const TTSProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
     const checkAudioReady = useCallback((text: string, voice?: string) => {
         if (!text) return false;
-        const cleanText = text.replace(/<[^>]*>?/gm, '').replace(/!/g, '!!!');
+        const cleanText = text.replace(/<[^>]*>?/gm, '').replace(/!{2,}/g, '!');
         const targetVoice = voice || currentVoice;
         const chunks = splitTextIntoChunks(cleanText);
         if (chunks.length === 0) return false;
+        if (Date.now() < hfDownUntilRef.current) return true;
         
         return chunks.every(chunk => {
             const cacheKey = `${chunk}_${targetVoice}`;
@@ -174,8 +192,12 @@ export const TTSProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         currentPlayIdRef.current = playId;
         
         if (!text) return;
-        const cleanText = text.replace(/<[^>]*>?/gm, '').replace(/!/g, '!!!');
+        const cleanText = text.replace(/<[^>]*>?/gm, '').replace(/!{2,}/g, '!');
         if (!cleanText.trim()) return;
+        if (Date.now() < hfDownUntilRef.current) {
+            setLoadingProgress(100);
+            return;
+        }
         
         const targetVoice = voice || currentVoice;
         const chunks = splitTextIntoChunks(cleanText);
@@ -206,20 +228,46 @@ export const TTSProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                     setIsLoading(true);
                     let finalText = prepareTextForTTS(chunk);
 
-                    const response = await fetch(`https://kikk22320-chepuha-tts.hf.space/tts`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ text: finalText, voice: targetVoice }),
-                        signal: playAbortControllerRef.current.signal
-                    });
-                    
-                    if (currentPlayIdRef.current !== playId) return;
-                    if (!response.ok) throw new Error('TTS Backend Failed');
-                    
-                    const blob = await response.blob();
-                    url = URL.createObjectURL(blob);
-                    blobCache.current.set(cacheKey, url);
-                    setCachedKeys(prev => new Set(prev).add(cacheKey));
+                    let responseOk = false;
+                    if (Date.now() >= hfDownUntilRef.current) {
+                        try {
+                            const response = await fetch(`https://kikk22320-chepuha-tts.hf.space/tts`, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ text: finalText, voice: targetVoice }),
+                                signal: playAbortControllerRef.current.signal
+                            });
+                            if (currentPlayIdRef.current !== playId) return;
+                            if (response.ok) {
+                                const blob = await response.blob();
+                                url = URL.createObjectURL(blob);
+                                blobCache.current.set(cacheKey, url);
+                                setCachedKeys(prev => new Set(prev).add(cacheKey));
+                                responseOk = true;
+                            } else if (response.status === 503 || response.status === 404) {
+                                hfDownUntilRef.current = Date.now() + 60000;
+                            }
+                        } catch (fetchErr: any) {
+                            if (fetchErr?.name === 'AbortError') return;
+                        }
+                    }
+
+                    if (!responseOk) {
+                        // Fallback to browser Web Speech API when HF Space is unavailable (e.g. 503)
+                        setIsLoading(false);
+                        if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+                            await new Promise<void>((resolve) => {
+                                const utter = new SpeechSynthesisUtterance(chunk);
+                                utter.lang = /[а-яА-ЯіІїЇєЄґҐ]/.test(chunk) ? 'uk-UA' : 'en-US';
+                                utter.rate = 1.05;
+                                utter.onend = () => resolve();
+                                utter.onerror = () => resolve();
+                                window.speechSynthesis.speak(utter);
+                            });
+                            continue;
+                        }
+                        throw new Error('TTS Backend Failed');
+                    }
                 }
                 
                 if (currentPlayIdRef.current !== playId) return;
@@ -269,19 +317,25 @@ export const TTSProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     }, [currentVoice, isPlaying, stopTTS]);
 
     const pauseTTS = useCallback(() => {
+        if (typeof window !== 'undefined' && 'speechSynthesis' in window && window.speechSynthesis.speaking) {
+            window.speechSynthesis.pause();
+        }
         if (audioRef.current) {
             audioRef.current.pause();
-            setIsPaused(true);
-            setIsPlaying(false);
         }
+        setIsPaused(true);
+        setIsPlaying(false);
     }, []);
 
     const resumeTTS = useCallback(() => {
+        if (typeof window !== 'undefined' && 'speechSynthesis' in window && window.speechSynthesis.paused) {
+            window.speechSynthesis.resume();
+        }
         if (audioRef.current) {
             audioRef.current.play();
-            setIsPlaying(true);
-            setIsPaused(false);
         }
+        setIsPlaying(true);
+        setIsPaused(false);
     }, []);
 
     // Wake up HF space on mount

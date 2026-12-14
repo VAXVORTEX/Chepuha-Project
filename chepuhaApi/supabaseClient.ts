@@ -7,12 +7,12 @@ if (!supabaseUrl || !supabaseAnonKey) {
     throw new Error('Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY environment variables');
 }
 
-const fetchWithRetry = async (url: string | URL | Request, options?: RequestInit, retries = 5): Promise<Response> => {
+const fetchWithRetry = async (url: string | URL | Request, options?: RequestInit, retries = 2): Promise<Response> => {
     try {
         const response = await fetch(url, options);
 
-        if (!response.ok && (response.status >= 500 || response.status === 403 || response.status === 406) && retries > 0) {
-            const delay = Math.pow(2, 5 - retries) * 1000;
+        if (!response.ok && response.status >= 500 && retries > 0) {
+            const delay = Math.pow(2, 2 - retries) * 1000;
             await new Promise(resolve => setTimeout(resolve, delay));
             return fetchWithRetry(url, options, retries - 1);
         }
@@ -20,7 +20,7 @@ const fetchWithRetry = async (url: string | URL | Request, options?: RequestInit
     } catch (err) {
 
         if (retries > 0) {
-            const delay = Math.pow(2, 5 - retries) * 1000;
+            const delay = Math.pow(2, 2 - retries) * 1000;
             await new Promise(resolve => setTimeout(resolve, delay));
             return fetchWithRetry(url, options, retries - 1);
         }

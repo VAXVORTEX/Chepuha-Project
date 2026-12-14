@@ -38,7 +38,7 @@ export async function updatePlayer(id: string, payload: Partial<CreatePlayerPayl
         .update(payload)
         .eq('id', id)
         .select('id, nickname, session_id, players_status, player_order, color, joined_at')
-        .single();
+        .maybeSingle();
 
     if (error) throw error;
     return data as Player;

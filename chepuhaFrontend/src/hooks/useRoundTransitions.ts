@@ -123,7 +123,7 @@ export const useRoundTransitions = (
           }
 
           if (activeTemplate?.id === 'custom_ai') {
-            await new Promise(r => setTimeout(r, 6000));
+            await new Promise(r => setTimeout(r, 500));
           }
 
           const newRoundRes = await createRound({

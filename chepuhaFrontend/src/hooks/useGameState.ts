@@ -33,6 +33,7 @@ export function useGameState(sessionId: string | null) {
     });
 
     const fetchLock = useRef(false);
+    const isCompletedRef = useRef(false);
 
     const fetchState = useCallback(async () => {
         if (!sessionId || fetchLock.current) return;
@@ -40,20 +41,20 @@ export function useGameState(sessionId: string | null) {
         try {
 
             const [sessionData, playersData, roundsData] = await Promise.all([
-                getGameSession(sessionId).catch(() => gameState.session),
-                getPlayersBySession(sessionId).catch(() => gameState.players),
-                getRoundsBySession(sessionId).catch(() => gameState.rounds),
+                getGameSession(sessionId).catch(() => null),
+                getPlayersBySession(sessionId).catch(() => null),
+                getRoundsBySession(sessionId).catch(() => null),
             ]);
 
-            let activeRoundAnswers: Answer[] = gameState.currentAnswers;
+            if (sessionData?.session_status === 'completed') {
+                isCompletedRef.current = true;
+            }
+
+            let activeRoundAnswers: Answer[] | null = null;
             const sortedByNum = Array.isArray(roundsData) ? [...roundsData].sort((a: any, b: any) => (b.round_number || 0) - (a.round_number || 0)) : [];
             const activeRound = sortedByNum.length > 0 ? sortedByNum[0] : null;
 
-            if (activeRound) {
-
-                if (activeRound.id !== gameState.activeRoundId) {
-                    activeRoundAnswers = [];
-                }
+            if (activeRound && !isCompletedRef.current) {
                 try {
                     activeRoundAnswers = await getAnswersByRound(activeRound.id);
                 } catch (e) {
@@ -65,8 +66,10 @@ export function useGameState(sessionId: string | null) {
                     session: sessionData || prev.session,
                     players: playersData || prev.players,
                     rounds: roundsData || prev.rounds,
-                    activeRoundId: activeRound?.id || null,
-                    currentAnswers: activeRoundAnswers || [],
+                    activeRoundId: activeRound?.id || prev.activeRoundId,
+                    currentAnswers: activeRoundAnswers !== null
+                        ? activeRoundAnswers
+                        : (activeRound?.id && activeRound.id !== prev.activeRoundId ? [] : prev.currentAnswers),
                     error: null,
                     dataReady: true,
                 };
@@ -88,6 +91,7 @@ export function useGameState(sessionId: string | null) {
 
     useEffect(() => {
 
+        isCompletedRef.current = false;
         setGameState({
             session: null,
             players: [],
@@ -181,7 +185,9 @@ export function useGameState(sessionId: string | null) {
 
             // 1. Fallback polling interval in case websocket goes silently dead (common on mobile)
             const fallbackInterval = setInterval(() => {
-                fetchState();
+                if (!isCompletedRef.current) {
+                    fetchState();
+                }
             }, 10000); // 10 seconds
 
             // 2. Visibility change to immediately sync when returning to app

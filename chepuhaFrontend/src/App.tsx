@@ -253,6 +253,11 @@ function App() {
   const transitionLockSetAtRef = useRef<number>(0);
   const currentRoundIdRef = useRef(currentRoundId);
   const currentRoundRef = useRef(currentRound);
+  const finalStoryFetchedForSessionRef = useRef<string | null>(null);
+  const finalStoryInFlightRef = useRef<boolean>(false);
+  const isSubmittingAnswerRef = useRef<boolean>(false);
+  const isStartingGameRef = useRef<boolean>(false);
+  const pregeneratedAiRef = useRef<{ key: string; promise: Promise<string[]> } | null>(null);
 
   let activeTemplate = TEMPLATES[actualTemplateKey] || TEMPLATES.classic;
   if (actualTemplateKey === 'custom_ai' && tParts.length > 5) {
@@ -384,6 +389,10 @@ function App() {
 
   const fetchFinalStoryResult = useCallback(async () => {
     if (!sessionId) return;
+    if (finalStoryInFlightRef.current || finalStoryFetchedForSessionRef.current === sessionId) {
+      return;
+    }
+    finalStoryInFlightRef.current = true;
     try {
       const sheets = await getStorySheetsBySession(sessionId);
       const built = await Promise.all((sheets || [])
@@ -458,11 +467,22 @@ function App() {
           let storyText: string;
           if (isAIMode && isGroqAvailable()) {
             try {
+              const aiAnswersForStory: string[] = [];
+              const aiQuestionsForStory: string[] = [];
+              indices.forEach((qIdx, idxPos) => {
+                const ansVal = fullAnswers[qIdx];
+                if (ansVal && ansVal.trim() && ansVal.trim() !== '...' && !ansVal.includes('__REMOVE_ME__')) {
+                  aiAnswersForStory.push(ansVal);
+                  aiQuestionsForStory.push(activeTemplate.questions?.[idxPos] || '');
+                }
+              });
+
               storyText = await generateAIStory(
-                fullAnswers.filter(a => a && a.trim() && !a.includes('__REMOVE_ME__')),
+                aiAnswersForStory,
                 isAIMode ? activeTemplate.name : t('GENERAL'),
                 language as 'uk' | 'en',
-                storySeed
+                storySeed,
+                aiQuestionsForStory
               );
               // Convert <ans>...</ans> tags to colored spans
               if (parsedColorHighlight) {
@@ -545,9 +565,12 @@ function App() {
           hostColor: hostPlayer?.color || '#000',
           stories: built
         });
+        finalStoryFetchedForSessionRef.current = sessionId;
       }
     } catch (err) {
       console.error("Error fetching final story result:", err);
+    } finally {
+      finalStoryInFlightRef.current = false;
     }
   }, [sessionId, players, session, roomCode, language, activeTemplate, parsedColorHighlight, playerId, playerColor, gameLength]);
 
@@ -848,7 +871,8 @@ function App() {
     setIsGeneratingQuestions(true);
     setAppState(prev => ({ ...prev, error: "" }));
     try {
-      const packedTemplate = `custom_ai|${gameLength}|${storyMode ? '1' : '0'}|${hintsEnabled ? '1' : '0'}|${colorHighlight ? '1' : '0'}|${customTopic}`;
+      const safeTopic = customTopic.trim().replace(/\|/g, ' - ');
+      const packedTemplate = `custom_ai|${gameLength}|${storyMode ? '1' : '0'}|${hintsEnabled ? '1' : '0'}|${colorHighlight ? '1' : '0'}|${safeTopic}`;
       const newSession = await createGameSession({
         session_name: roomCode,
         max_players: 12,
@@ -856,6 +880,13 @@ function App() {
         template: packedTemplate,
       });
       setAppState(prev => ({ ...prev, sessionId: newSession.id, selectedTemplate: 'custom_ai' }));
+
+      // Start generating AI questions + web search in background immediately while in lobby
+      const pregenKey = `${newSession.id}|${safeTopic}|${gameLength}|${language}`;
+      pregeneratedAiRef.current = {
+        key: pregenKey,
+        promise: generateCustomQuestions(safeTopic, gameLength, language as 'uk' | 'en')
+      };
 
       const hostColor = AVAILABLE_COLORS[0];
       const hostPlayer = await safeApiCall(createPlayer, {
@@ -1027,14 +1058,12 @@ function App() {
   };
 
   const doGameStart = async () => {
-    if (!sessionId) return;
-    setAppState(prev => ({ ...prev, isStartingGame: true }));
+    if (!sessionId || isStartingGameRef.current) return;
+    isStartingGameRef.current = true;
+    setAppState(prev => ({ ...prev, isStartingGame: true, error: "" }));
     
-    // Даем браузеру время отрендерить состояние "Завантаження" перед тяжелыми запросами
-    await new Promise(resolve => setTimeout(resolve, 50));
-    
-    // Ping Hugging Face space with the base voice to wake it up and load Silero
-    fetch(`https://kikk22320-chepuha-tts.hf.space/tts?text=а&voice=mykyta`).catch(() => {});
+    // Allow browser to paint "Завантаження..." immediately on first click
+    await new Promise(resolve => setTimeout(resolve, 20));
     
     try {
       let gameTemplate = activeTemplate;
@@ -1048,31 +1077,63 @@ function App() {
       
       let packed = `${finalTemplateKey}|${gameLength}|${storyMode ? '1' : '0'}|${hintsEnabled ? '1' : '0'}|${colorHighlight ? '1' : '0'}`;
       
-      if (selectedTemplate === 'custom_ai' && session?.template && session.template.startsWith('custom_ai|')) {
-        const parts = session.template.split('|');
-        const topic = parts[5] || customTopic || 'Своя гра';
+      let firstAiQuestion: string | null = null;
+      if (selectedTemplate === 'custom_ai') {
+        const rawTmpl = session?.template && session.template.startsWith('custom_ai|') ? session.template : '';
+        const parts = rawTmpl ? rawTmpl.split('|') : [];
+        const topic = (parts[5] || customTopic || 'Своя гра').replace(/\|/g, ' - ').trim();
         
         let generatedQuestions: string[] = [];
         if (parts.length > 6) {
-          generatedQuestions = parts.slice(6);
-        } else {
-          generatedQuestions = await generateCustomQuestions(topic, gameLength, language as 'uk' | 'en');
+          generatedQuestions = parts.slice(6).map(q => q.replace(/\|/g, ' - ').trim()).filter(Boolean);
+        }
+        if (generatedQuestions.length < gameLength) {
+          const expectedKey = `${sessionId}|${topic}|${gameLength}|${language}`;
+          if (pregeneratedAiRef.current?.key === expectedKey) {
+            generatedQuestions = await pregeneratedAiRef.current.promise;
+          } else {
+            generatedQuestions = await generateCustomQuestions(topic, gameLength, language as 'uk' | 'en');
+          }
         }
         
+        firstAiQuestion = generatedQuestions[0] || null;
         packed = `${finalTemplateKey}|${gameLength}|${storyMode ? '1' : '0'}|${hintsEnabled ? '1' : '0'}|${colorHighlight ? '1' : '0'}|${topic}|${generatedQuestions.join('|')}`;
         gameTemplate = { ...gameTemplate, questions: generatedQuestions, questionTypes: generatedQuestions };
       }
       
-      await updateGameSession(sessionId, { template: packed });
-
       const sheetsToCreate = players.map(p => ({
         game_session_id: sessionId,
         player_id: p.id,
         storysheets_status: 'in_progress' as StorySheetStatus,
-        current_ai_question: null
+        current_ai_question: firstAiQuestion
       }));
 
-      const createdSheets = await createStorySheetsBatch(sheetsToCreate);
+      const ts = new Date().toISOString();
+      const targetGameLength = gameLength;
+
+      const [, createdSheets, roundResult] = await Promise.all([
+        updateGameSession(sessionId, { template: packed }),
+        createStorySheetsBatch(sheetsToCreate),
+        storyMode
+          ? Promise.all(
+              Array.from({ length: targetGameLength }, (_, i) =>
+                safeApiCall(createRound, {
+                  session_id: sessionId,
+                  round_number: i + 1,
+                  question_type: (gameTemplate.id === 'custom_ai' ? TEMPLATES.classic.questionTypes : gameTemplate.questionTypes)[(GAME_LENGTH_INDICES[targetGameLength] || GAME_LENGTH_INDICES[12])[i] ?? i] as QuestionType,
+                  rounds_status: 'active',
+                  started_at: ts,
+                })
+              )
+            )
+          : safeApiCall(createRound, {
+              session_id: sessionId,
+              round_number: 1,
+              question_type: (gameTemplate.id === 'custom_ai' ? TEMPLATES.classic.questionTypes : gameTemplate.questionTypes)[GAME_LENGTH_INDICES[targetGameLength]?.[0] ?? 0] as QuestionType,
+              rounds_status: 'active',
+              started_at: ts,
+            })
+      ]);
 
       const newSheets = createdSheets.map((s: any) => ({
         playerId: s.player_id as string,
@@ -1086,46 +1147,28 @@ function App() {
       }
       setAppState(prev => ({ ...prev, allStorySheets: newSheets }));
 
-      const ts = new Date().toISOString();
-
-      const targetGameLength = gameLength; // Always use the host's current local state since we just saved it
-
       let firstRoundId = "";
       if (storyMode) {
-
-        const targetIndices = GAME_LENGTH_INDICES[targetGameLength] || GAME_LENGTH_INDICES[12];
-        for (let i = 0; i < targetGameLength; i++) {
-          const created = await safeApiCall(createRound, {
-            session_id: sessionId,
-            round_number: i + 1,
-            question_type: (gameTemplate.id === 'custom_ai' ? TEMPLATES.classic.questionTypes : gameTemplate.questionTypes)[targetIndices[i] ?? i] as QuestionType,
-            rounds_status: 'active',
-            started_at: ts,
-          });
-          if (!created) return;
-          if (i === 0) firstRoundId = created.id;
-        }
+        const createdRounds = roundResult as any[];
+        if (!createdRounds || createdRounds.some(r => !r)) return;
+        firstRoundId = createdRounds[0].id;
       } else {
-        const firstRound = await safeApiCall(createRound, {
-          session_id: sessionId,
-          round_number: 1,
-          question_type: (gameTemplate.id === 'custom_ai' ? TEMPLATES.classic.questionTypes : gameTemplate.questionTypes)[GAME_LENGTH_INDICES[targetGameLength]?.[0] ?? 0] as QuestionType,
-          rounds_status: 'active',
-          started_at: ts,
-        });
+        const firstRound = roundResult as any;
         if (!firstRound) return;
         firstRoundId = firstRound.id;
       }
 
-      await updatePlayersBySession(sessionId, { players_status: 'playing' });
-
-      await updateGameSession(sessionId, {
-        session_status: 'active',
-        max_players: players.length
-      });
+      await Promise.all([
+        updatePlayersBySession(sessionId, { players_status: 'playing' }),
+        updateGameSession(sessionId, {
+          session_status: 'active',
+          max_players: players.length
+        })
+      ]);
 
       setAppState(prev => ({
         ...prev,
+        session: prev.session ? { ...prev.session, template: packed, session_status: 'active' } : prev.session,
         didGameStart: true,
         isLobby: false,
         isCreatingLobby: false,
@@ -1140,6 +1183,8 @@ function App() {
       }));
     } catch (err: any) {
       setAppState(prev => ({ ...prev, error: String(t('ERR_START' as any)) + err.message, isStartingGame: false }));
+    } finally {
+      isStartingGameRef.current = false;
     }
   };
 
@@ -1148,6 +1193,7 @@ function App() {
   };
 
   const doAnswerSubmit = async (answer: string) => {
+    if (isSubmittingAnswerRef.current) return;
     if (currentAnswers.some(a => {
       const aPlayerId = typeof a.player_id === 'object' && a.player_id !== null ? (a.player_id as any).id : a.player_id;
       const aRoundId = typeof a.round_id === 'object' && a.round_id !== null ? (a.round_id as any).id : a.round_id;
@@ -1156,6 +1202,8 @@ function App() {
       setAppState(prev => ({ ...prev, phase: Phases.Waiting }));
       return;
     }
+
+    isSubmittingAnswerRef.current = true;
 
     const isMissing = answer.trim() === "" || answer.trim() === "Час вийшов";
     const fbArr1184 = (language === 'en' && activeTemplate.fallbacksEn) ? activeTemplate.fallbacksEn : activeTemplate.fallbacks;
@@ -1248,15 +1296,28 @@ function App() {
         const targetPlayerId = sortedPlayers[targetIndex]?.id;
         targetSheet = safeSheets.find(s => s.playerId === targetPlayerId)?.sheetId || targetSheet;
       }
-      await submitAnswer({
-        answer_text: cleanAnswer,
-        position_in_sheet: currentRound,
-        player_id: playerId,
-        round_id: currentRoundId,
-        story_sheet_id: targetSheet,
-      });
+      const isStory = parsedStoryMode;
+      const isLastRound = currentRound === parsedGameLength;
+      const isSolo = players.length <= 1;
 
-      if (activeTemplate.id === 'custom_ai' && targetSheet && currentRound < gameLength && isGroqAvailable()) {
+      const [, , curAnswers] = await Promise.all([
+        submitAnswer({
+          answer_text: cleanAnswer,
+          position_in_sheet: currentRound,
+          player_id: playerId,
+          round_id: currentRoundId,
+          story_sheet_id: targetSheet,
+        }),
+        updatePlayer(playerId, { players_status: isLastRound ? 'finished' : 'playing' }),
+        isStory && !isLastRound ? Promise.resolve(null) : getAnswersByRound(currentRoundId)
+      ]);
+
+      if (activeTemplate.id === 'custom_ai' && targetSheet && currentRound < parsedGameLength && isGroqAvailable()) {
+        const resolvedTopic = (actualTemplateKey === 'custom_ai' && tParts[5])
+          ? tParts[5]
+          : (customTopic || activeTemplate.name || 'Своя гра');
+        const plannedNextQuestion = activeTemplate.questions?.[currentRound] || null;
+
         (async () => {
           try {
             const [{ data: sheetData }, { data: myData }] = await Promise.all([
@@ -1265,24 +1326,22 @@ function App() {
             ]);
             const sheetAnswers = (sheetData || []).map(a => a.answer_text);
             const myAnswers = (myData || []).map(a => a.answer_text);
-            const roundInfo = { currentRound, gameLength, isSolo: (players || []).length === 1 };
-            const nextQ = await generateNextQuestion(customTopic || 'Своя гра', sheetAnswers, myAnswers, roundInfo, language as 'uk' | 'en');
-            await updateStorySheetQuestion(targetSheet, nextQ);
+            const roundInfo = { currentRound, gameLength: parsedGameLength, isSolo: (players || []).length === 1 };
+            const nextQ = await generateNextQuestion(resolvedTopic, sheetAnswers, myAnswers, roundInfo, language as 'uk' | 'en');
+            await updateStorySheetQuestion(targetSheet, nextQ || plannedNextQuestion);
           } catch(e) {
             console.error("AI question error:", e);
+            await updateStorySheetQuestion(targetSheet, plannedNextQuestion).catch(() => {});
           }
         })();
       }
 
-      const isStory = parsedStoryMode;
-      const isLastRound = currentRound === gameLength;
-      const isSolo = players.length <= 1;
-
-      await updatePlayer(playerId, { players_status: isLastRound ? 'finished' : 'playing' });
       refreshState();
-      const curAnswers = await getAnswersByRound(currentRoundId);
-      setAppState(prev => ({ ...prev, joinedCount: curAnswers.length }));
-      setAppState(prev => ({ ...prev, totalCount: playerCount > 0 ? playerCount : players.length }));
+      setAppState(prev => ({
+        ...prev,
+        ...(curAnswers ? { joinedCount: curAnswers.length } : {}),
+        totalCount: playerCount > 0 ? playerCount : players.length
+      }));
       setIsTransitioning(false);
 
 
@@ -1314,6 +1373,8 @@ function App() {
         ...prev,
         error: String(t('ERR_SUBMIT' as any)) + ": " + (err.message || String(err))
       }));
+    } finally {
+      isSubmittingAnswerRef.current = false;
     }
   };
 
@@ -1477,7 +1538,7 @@ function App() {
                 if (heldSheetObj && heldSheetObj.current_ai_question) {
                   return heldSheetObj.current_ai_question;
                 }
-                return rawQuestion || '...';
+                return rawQuestion || String(t('LOADING' as any) || 'Завантаження...');
               }
 
               if (rawQuestion?.startsWith('MATH_DYN_')) {
@@ -1536,10 +1597,10 @@ function App() {
         />
       )}
 
-      {((isLobby && phase !== Phases.History && phase !== Phases.Join) || phase === Phases.End) && (
+      {(isLobby && phase !== Phases.History && phase !== Phases.Join && phase !== Phases.End) && (
         <>
-          <div className="yellow-guy-bg" onClick={playSecretMusic} style={{ zIndex: phase === Phases.End ? 10000 : undefined }} />
-          <div className="red-guy-bg" onClick={playSecretMusic} style={{ zIndex: phase === Phases.End ? 10000 : undefined }} />
+          <div className="yellow-guy-bg" onClick={playSecretMusic} />
+          <div className="red-guy-bg" onClick={playSecretMusic} />
         </>
       )}
 

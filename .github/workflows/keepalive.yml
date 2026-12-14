@@ -1,20 +1,58 @@
-name: Supabase Keepalive
+name: Supabase & Server Keepalive
 
 on:
   schedule:
-    # Run every day at 12:00 UTC
-    - cron: '0 12 * * *'
-  workflow_dispatch: # Allow manual trigger from the GitHub Actions tab
+    # Run every day at 10:00 UTC so Supabase, Groq, Vercel, and TTS stay active
+    - cron: '0 10 * * *'
+  workflow_dispatch:
 
 jobs:
-  ping-supabase:
+  ping:
     runs-on: ubuntu-latest
     steps:
-      - name: Ping Supabase REST API
+      - name: Ping Supabase game_sessions directly
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
-          curl -s -X GET "https://rrxtcekxpzlomiecmoqy.supabase.co/rest/v1/games?select=id&limit=1" \
-          -H "apikey: sb_publishable_PotUKYXlrupLLi4hCmIySg_Ab9vvLJO" \
-          -H "Authorization: Bearer sb_publishable_PotUKYXlrupLLi4hCmIySg_Ab9vvLJO" \
-          -H "Content-Type: application/json"
-          
-          echo "Ping successful!"
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "SUPABASE_URL or SUPABASE_ANON_KEY secret is not set; skipping direct Supabase ping."
+            exit 0
+          fi
+          status=$(curl -s -o /dev/null -w "%{http_code}" \
+            "${{ secrets.SUPABASE_URL }}/rest/v1/game_sessions?select=id&limit=1" \
+            -H "apikey: ${SUPABASE_ANON_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_ANON_KEY}")
+          echo "Supabase REST status: $status"
+          test "$status" -eq 200
+
+      - name: Ping Groq API activity
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: |
+          if [ -z "$GROQ_API_KEY" ]; then
+            echo "GROQ_API_KEY secret is not set; skipping Groq ping."
+            exit 0
+          fi
+          status=$(curl -s -o /dev/null -w "%{http_code}" \
+            "https://api.groq.com/openai/v1/models" \
+            -H "Authorization: Bearer ${GROQ_API_KEY}")
+          echo "Groq API status: $status"
+          test "$status" -eq 200
+
+      - name: Ping Vercel /api/keepalive endpoint
+        env:
+          VERCEL_KEEPALIVE_URL: ${{ secrets.VERCEL_KEEPALIVE_URL }}
+        run: |
+          if [ -z "$VERCEL_KEEPALIVE_URL" ]; then
+            echo "VERCEL_KEEPALIVE_URL secret is not set; skipping Vercel ping."
+            exit 0
+          fi
+          status=$(curl -s -o /dev/null -w "%{http_code}" "${VERCEL_KEEPALIVE_URL}")
+          echo "Vercel keepalive status: $status"
+          test "$status" -eq 200
+
+      - name: Wake Hugging Face TTS Space
+        run: |
+          status=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 "https://kikk22320-chepuha-tts.hf.space/" || echo "000")
+          echo "Hugging Face TTS status: $status"

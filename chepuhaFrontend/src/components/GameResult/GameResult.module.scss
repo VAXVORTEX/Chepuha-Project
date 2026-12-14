@@ -68,7 +68,7 @@
   height: 100%;
   min-height: 0;
   overflow-y: auto;
-  padding: 20px 33px 20px 33px;
+  padding: 20px 56px;
   box-sizing: border-box;
   scrollbar-width: none;
   -ms-overflow-style: none;
@@ -78,6 +78,7 @@
   }
 
   .text {
+    --story-base-size: 52px;
     @include font-pangolin(140);
     text-align: left;
     width: 100%;
@@ -114,26 +115,28 @@
   z-index: 10;
   padding: 0;
   margin: 0;
-  background: transparent;
+  background: rgba(0, 0, 0, 0.28);
   border: none;
+  border-radius: 50%;
   color: #fff;
-  font-size: 2rem;
+  font-size: 1.6rem;
   cursor: pointer;
   opacity: 0.9;
-  transition: opacity 0.2s, filter 0.2s, color 0.2s;
-  width: 26px;
-  height: 26px;
+  transition: opacity 0.2s, background 0.2s, color 0.2s;
+  width: 40px;
+  height: 40px;
   display: flex;
   align-items: center;
   justify-content: center;
 
   &:hover:not(:disabled) {
     opacity: 1;
+    background: rgba(0, 0, 0, 0.48);
     color: #ffda00;
   }
 
   &:disabled {
-    opacity: 0.3;
+    opacity: 0.25;
     color: #888;
     filter: grayscale(100%);
     cursor: default;
@@ -141,11 +144,11 @@
 }
 
 .arrowLeft {
-  left: 5px;
+  left: 10px;
 }
 
 .arrowRight {
-  right: 5px;
+  right: 10px;
 }
 
 .pageIndicator {
@@ -274,6 +277,10 @@
 
 .GoBackButton {
   padding: 8px 24px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   background-color: $gray-medium;
   color: $white;
   border-radius: 40px;
@@ -334,8 +341,8 @@
     background-color: $red;
     border-radius: 40px;
     border: 3px solid $gray-medium;
-    height: 75dvh;
-    max-height: 75dvh;
+    height: 82dvh;
+    max-height: 82dvh;
     width: 100%;
     display: flex;
     flex-direction: column;
@@ -351,12 +358,13 @@
   }
 
   .part {
-    padding: 10px 15px;
+    padding: 10px 36px;
     -webkit-overflow-scrolling: touch;
     will-change: transform;
   }
 
   .part .text {
+    --story-base-size: 28px;
     font-size: 50px;
     line-height: 1.25;
     text-align: left;
@@ -375,9 +383,9 @@
   }
 
   .arrowBtn {
-    width: 20px;
-    height: 20px;
-    font-size: 1.2rem;
+    width: 28px;
+    height: 28px;
+    font-size: 1rem;
   }
 
   .arrowLeft {

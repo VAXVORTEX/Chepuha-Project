@@ -610,7 +610,7 @@ body.translated-ltr, body.translated-rtl {
     position: absolute;
     width: 60px;
     height: 60px;
-    background-image: url('./assets/images/samurai_oni.png');
+    background-image: url('./assets/images/theme_samurai_bg.png');
     background-size: contain;
     background-repeat: no-repeat;
     opacity: 0.15;
@@ -628,7 +628,7 @@ body.translated-ltr, body.translated-rtl {
     position: absolute;
     width: 60px;
     height: 60px;
-    background-image: url('./assets/images/pirate_skull.png');
+    background-image: url('./assets/images/theme_pirate_bg.jpg');
     background-size: contain;
     background-repeat: no-repeat;
     opacity: 0.15;
@@ -1256,13 +1256,13 @@ body.translated-ltr, body.translated-rtl {
   &.pirate-caribbean {
     background:
       linear-gradient(to right, rgba(0,0,0,0.7) 30%, rgba(0,0,0,0.3) 30%, rgba(0,0,0,0.3) 70%, rgba(0,0,0,0.7) 70%),
-      url('./assets/images/PiratesofCaribianjpg.jpg') center/cover no-repeat, #000 !important;
+      url('./assets/images/theme_pirate_bg.jpg') center/cover no-repeat, #000 !important;
   }
 
   &.cyber-samurai-iconic {
     background:
       linear-gradient(to right, rgba(0,0,0,0.7) 30%, rgba(0,0,0,0.3) 30%, rgba(0,0,0,0.3) 70%, rgba(0,0,0,0.7) 70%),
-      url('./assets/images/samurai_2077.png') center/cover no-repeat, #000 !important;
+      url('./assets/images/theme_samurai_bg.png') center/cover no-repeat, #000 !important;
   }
 
 

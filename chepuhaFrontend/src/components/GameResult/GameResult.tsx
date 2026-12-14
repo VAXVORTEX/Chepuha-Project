@@ -220,7 +220,7 @@ const GameResult: React.FC<ResultProps> = ({
             <div
               className={classNames(styles.text, "notranslate")}
               translate="no"
-              style={{ fontSize: `calc(100% * ${zoomScale})` }}
+              style={{ fontSize: `calc(var(--story-base-size, 52px) * ${zoomScale})` }}
               dangerouslySetInnerHTML={{ __html: content }}
             />
           </div>
