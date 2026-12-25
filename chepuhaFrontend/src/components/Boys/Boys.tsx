@@ -12,7 +12,7 @@ type BoyId = 'yellow' | 'red';
  * the secret music on/off, every click — exactly like the logo boys
  * on the main screen (whose jump is the logo pop).
  */
-const Boys: React.FC = () => {
+const Boys: React.FC<{ visible?: boolean }> = ({ visible = true }) => {
   const [jumping, setJumping] = useState<BoyId | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -26,7 +26,7 @@ const Boys: React.FC = () => {
   }, []);
 
   return (
-    <>
+    <div className={visible ? undefined : "boys-hidden"}>
       <div
         className={"boy boy-yellow" + (jumping === 'yellow' ? " boy-jump" : "")}
         onClick={() => handleBoyClick('yellow')}
@@ -39,7 +39,7 @@ const Boys: React.FC = () => {
         aria-label="Music toggle"
         role="button"
       />
-    </>
+    </div>
   );
 };
 

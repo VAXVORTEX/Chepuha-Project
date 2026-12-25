@@ -1601,8 +1601,8 @@ function App() {
         />
       )}
 
-      {/* Boys: only on game-flow screens — not on Main (logo boys there), not in History, not in Join. */}
-      {phase !== Phases.Main && phase !== Phases.History && phase !== Phases.Join && <Boys />}
+      {/* Boys: visible only on game-flow screens — hidden (but mounted, so no entrance replay) on Main/History/Join. */}
+      <Boys visible={phase !== Phases.Main && phase !== Phases.History && phase !== Phases.Join} />
 
 
       { }

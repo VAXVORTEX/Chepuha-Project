@@ -35,6 +35,10 @@
   cursor: pointer;
 }
 .boy:active { filter: brightness(1.25); }
+/* Kept mounted but invisible on Main/History/Join: entrance animation
+   plays once and does NOT replay when returning from History. */
+.boys-hidden { visibility: hidden; pointer-events: none; }
+.boys-hidden .boy { pointer-events: none; }
 /* Left boy sits HIGHER, right boy LOWER (staggered like the logo art). */
 .boy-yellow {
   left: 0;
