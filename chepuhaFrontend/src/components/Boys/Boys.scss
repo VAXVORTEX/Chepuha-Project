@@ -1,0 +1,41 @@
+@keyframes boy-in-left {
+  from { transform: translateX(-90px) scale(0.6); opacity: 0; }
+  to { transform: translateX(0) scale(1); opacity: 0.85; }
+}
+@keyframes boy-in-right {
+  from { transform: translateX(90px) scale(0.6); opacity: 0; }
+  to { transform: translateX(0) scale(1); opacity: 0.85; }
+}
+@keyframes boy-bob {
+  0%, 100% { margin-bottom: 0; }
+  50% { margin-bottom: 10px; }
+}
+.boy {
+  position: fixed;
+  bottom: 0;
+  width: min(15vw, 170px);
+  height: 220px;
+  background-repeat: no-repeat;
+  background-size: contain;
+  z-index: 102;
+  pointer-events: auto;
+  cursor: pointer;
+  animation: boy-bob 2.4s ease-in-out infinite;
+}
+.boy:active { filter: brightness(1.25); }
+.boy-yellow {
+  left: 0;
+  background-image: url("../../assets/images/main_character_yellow.png");
+  background-position: left bottom;
+  animation: boy-in-left 0.55s ease-out both, boy-bob 2.4s ease-in-out 0.55s infinite;
+}
+.boy-red {
+  right: 6px;
+  background-image: url("../../assets/images/main_character_red.png");
+  background-position: right bottom;
+  animation: boy-in-right 0.55s ease-out both, boy-bob 2.7s ease-in-out 0.55s infinite;
+}
+@media (max-width: 768px) {
+  .boy { width: 72px; height: 96px; opacity: 0.55; }
+  .boy-red { bottom: 64px; }
+}

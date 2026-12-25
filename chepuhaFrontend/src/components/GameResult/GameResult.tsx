@@ -3,6 +3,8 @@ import classNames from "classnames";
 import styles from "./GameResult.module.scss";
 import { Phases } from "../../types/phaseVariant";
 import HomeIcon from "../HomeIcon/HomeIcon";
+import iconHome from "../../assets/images/icon_home.png";
+import iconSave from "../../assets/images/icon_save.svg";
 import VoiceSelector from "../VoiceSelector/VoiceSelector";
 import { useLanguage } from "../../contexts/LanguageContext";
 import { useTTS } from "../../contexts/TTSContext";
@@ -41,7 +43,7 @@ const downloadAsTxt = (text: string, playerName: string) => {
 }
 
 const ZOOM_KEY = 'chepuha_story_zoom';
-const ZOOM_LEVELS = [0.5, 0.6, 0.7, 0.85, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0];
+const ZOOM_LEVELS = [0.5, 0.65, 0.8, 1.0, 1.15, 1.3, 1.5, 1.75, 2.0];
 
 const GameResult: React.FC<ResultProps> = ({
   stories,
@@ -64,7 +66,7 @@ const GameResult: React.FC<ResultProps> = ({
       const idx = parseInt(saved, 10);
       if (idx >= 0 && idx < ZOOM_LEVELS.length) return idx;
     }
-    return 4; // default = 1.0
+    return 3; // default = 1.0
   });
 
   const { playTTS, stopTTS, pauseTTS, resumeTTS, preloadTTS, checkAudioReady, isPlaying, isPaused, isLoading, loadingProgress, currentVoice, setCurrentVoice } = useTTS();
@@ -230,8 +232,8 @@ const GameResult: React.FC<ResultProps> = ({
             <div className={styles.actions}>
               <div className={styles.actionButtonsRow}>
                 <div className={styles.orderBack}>
-                  <button className={styles.GoBackButton} onClick={onHome}>
-                    {phase === Phases.History ? (language === 'uk' ? 'Назад' : 'Back') : (language === 'uk' ? 'Меню' : 'Menu')}
+                  <button className={classNames(styles.GoBackButton, styles.iconButton)} onClick={onHome} aria-label={phase === Phases.History ? (language === 'uk' ? 'Назад' : 'Back') : (language === 'uk' ? 'Меню' : 'Menu')} title={phase === Phases.History ? (language === 'uk' ? 'Назад' : 'Back') : (language === 'uk' ? 'Меню' : 'Menu')}>
+                    <img src={iconHome} alt="" className={styles.iconImg} />
                   </button>
                 </div>
 
@@ -276,13 +278,15 @@ const GameResult: React.FC<ResultProps> = ({
                 {onSave && (
                   <div className={styles.orderSave}>
                     <button
-                      className={styles.GoBackButton}
+                      className={classNames(styles.GoBackButton, styles.iconButton)}
+                      aria-label={language === 'uk' ? 'Зберегти' : 'Save'}
+                      title={language === 'uk' ? 'Зберегти' : 'Save'}
                       onClick={() => {
                         downloadAsTxt(content, myNickname);
                         onSave();
                       }}
                     >
-                      {language === 'uk' ? 'Зберегти' : 'Save'}
+                      <img src={iconSave} alt="" className={styles.iconImg} />
                     </button>
                   </div>
                 )}

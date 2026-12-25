@@ -253,9 +253,22 @@ Output format: STRICTLY a JSON object with keys "universe" and "questions" (arra
             }
         }
 
-        const sanitized = qArray
+        const sanitizedRaw = qArray
             .map(item => String(item || '').replace(/\|/g, ' - ').trim())
             .filter(Boolean);
+        // Drop duplicates and, for Ukrainian UI, questions that slipped out in English/Latin.
+        const seen = new Set<string>();
+        const sanitized = sanitizedRaw.filter(q => {
+            const key = q.toLowerCase().replace(/[^a-zа-яёіїєґ0-9 ]/gi, '').trim();
+            if (!key || seen.has(key)) return false;
+            seen.add(key);
+            if (language === 'uk') {
+                const cyr = (q.match(/[а-яёіїєґ]/gi) || []).length;
+                const lat = (q.match(/[a-z]/gi) || []).length;
+                if (cyr === 0 || lat > Math.max(10, cyr * 1.2)) return false;
+            }
+            return true;
+        });
 
         if (sanitized.length >= count) {
             return sanitized.slice(0, count);

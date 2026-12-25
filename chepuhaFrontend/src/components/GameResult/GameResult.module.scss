@@ -24,6 +24,10 @@
   position: relative;
   width: 2400px;
   max-width: 98%;
+
+  @media (min-width: 769px) {
+    max-width: 1120px;
+  }
   display: flex;
   flex-direction: column;
 }
@@ -78,7 +82,7 @@
   }
 
   .text {
-    --story-base-size: 52px;
+    --story-base-size: 104px;
     @include font-pangolin(140);
     text-align: left;
     width: 100%;
@@ -270,10 +274,25 @@
   padding-bottom: 5px;
 }
 
-.orderBack { order: 1; flex-shrink: 0; margin: 0; }
+.orderBack { order: 1; flex-shrink: 0; margin: 0; margin-right: auto; }
 .orderVoice { order: 2; flex-shrink: 0; margin: 0; }
 .orderZoom { order: 3; flex-shrink: 0; margin: 0; }
-.orderSave { order: 4; flex-shrink: 0; margin: 0; }
+.orderSave { order: 4; flex-shrink: 0; margin: 0; margin-left: auto; }
+
+.iconButton {
+  padding: 6px !important;
+  min-width: 56px;
+  min-height: 56px;
+  border-radius: 50% !important;
+}
+
+.iconImg {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+  display: block;
+  pointer-events: none;
+}
 
 .GoBackButton {
   padding: 8px 24px;
@@ -364,8 +383,8 @@
   }
 
   .part .text {
-    --story-base-size: 28px;
-    font-size: 50px;
+    --story-base-size: 42px;
+    font-size: 42px;
     line-height: 1.25;
     text-align: left;
     width: 100%;

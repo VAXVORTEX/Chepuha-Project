@@ -32,7 +32,7 @@ export const getFontSize = (text: string, baseSizeArg: number = 24, context: 'ni
   
   const reduction = (len - threshold) * reductionPerChar;
   // Minimum size is scaled based on the new baseSize
-  const minSize = isPC ? Math.floor(baseSize * 0.4) : (context === 'nickname' ? Math.floor(baseSize * 0.5) : Math.floor(baseSize * 0.35));
+  const minSize = isPC ? Math.floor(baseSize * 0.5) : (context === 'nickname' ? Math.floor(baseSize * 0.5) : Math.floor(baseSize * 0.5));
   const calculatedSize = Math.max(minSize, Math.floor(baseSize - reduction));
   const vwEquiv = calculatedSize / vw;
   return `clamp(${minSize}px, ${vwEquiv.toFixed(2)}vw, ${calculatedSize}px)`;

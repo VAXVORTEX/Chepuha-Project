@@ -11,6 +11,7 @@ import Timer from "./components/Timer/Timer";
 import JoinCard from "./components/JoinCard/JoinCard";
 import WaitCard from "./components/WaitCard/WaitCard";
 import HomeIcon from "./components/HomeIcon/HomeIcon";
+import Boys from "./components/Boys/Boys";
 import Input from "./components/Input/Input";
 import GameInput from "./components/GameInput/GameInput";
 import GameResult from "./components/GameResult/GameResult";
@@ -49,7 +50,7 @@ import { useLanguage } from "./contexts/LanguageContext";
 import { Player } from "@api/types";
 import { renderThemedNickname, getFontSize, getNicknameStyle, getNicknameClassName } from "./utils/nickname";
 import ReactDOMServer from 'react-dom/server';
-import { generateAIStory, isGroqAvailable, refineStoryWithAI, generateCustomQuestions, generateNextQuestion } from './utils/groq';
+import { generateAIStory, isGroqAvailable, refineStoryWithAI, generateCustomQuestions } from './utils/groq';
 
 // --- NEW IMPORTS ---
 import { useServerTimeOffset } from './hooks/useServerTimeOffset';
@@ -1320,18 +1321,12 @@ function App() {
 
         (async () => {
           try {
-            const [{ data: sheetData }, { data: myData }] = await Promise.all([
-                supabase.from('answers').select('answer_text').eq('story_sheet_id', targetSheet).order('position_in_sheet', { ascending: true }),
-                supabase.from('answers').select('answer_text').eq('player_id', playerId).order('position_in_sheet', { ascending: true })
-            ]);
-            const sheetAnswers = (sheetData || []).map(a => a.answer_text);
-            const myAnswers = (myData || []).map(a => a.answer_text);
-            const roundInfo = { currentRound, gameLength: parsedGameLength, isSolo: (players || []).length === 1 };
-            const nextQ = await generateNextQuestion(resolvedTopic, sheetAnswers, myAnswers, roundInfo, language as 'uk' | 'en');
-            await updateStorySheetQuestion(targetSheet, nextQ || plannedNextQuestion);
+            // Use the pre-planned question for this round. Regenerating per answer caused
+            // duplicates and language flips (same question repeated in English).
+            if (plannedNextQuestion) await updateStorySheetQuestion(targetSheet, plannedNextQuestion);
+            void resolvedTopic;
           } catch(e) {
             console.error("AI question error:", e);
-            await updateStorySheetQuestion(targetSheet, plannedNextQuestion).catch(() => {});
           }
         })();
       }
@@ -1538,6 +1533,10 @@ function App() {
                 if (heldSheetObj && heldSheetObj.current_ai_question) {
                   return heldSheetObj.current_ai_question;
                 }
+                // Avoid a one-frame flash of the template fallback while the sheet question syncs.
+                if (!heldSheetObj && (allStorySheets || []).length > 0) {
+                  return language === 'en' ? 'Loading...' : 'Завантаження...';
+                }
                 return rawQuestion || String(t('LOADING' as any) || 'Завантаження...');
               }
 
@@ -1597,12 +1596,7 @@ function App() {
         />
       )}
 
-      {(isLobby && phase !== Phases.History && phase !== Phases.Join && phase !== Phases.End) && (
-        <>
-          <div className="yellow-guy-bg" onClick={playSecretMusic} />
-          <div className="red-guy-bg" onClick={playSecretMusic} />
-        </>
-      )}
+      {phase !== Phases.Join && <Boys />}
 
 
       { }
