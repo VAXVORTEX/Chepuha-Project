@@ -1,15 +1,14 @@
 @keyframes boy-in-left {
-  from { transform: translateX(-90px) scale(0.6); opacity: 0; }
+  from { transform: translateX(-90px) scale(0.8); opacity: 0; }
   to { transform: translateX(0) scale(1); opacity: 0.85; }
 }
 @keyframes boy-in-right {
-  from { transform: translateX(90px) scale(0.6); opacity: 0; }
+  from { transform: translateX(90px) scale(0.8); opacity: 0; }
   to { transform: translateX(0) scale(1); opacity: 0.85; }
 }
-/* Click "jump" — the SAME pop the logo boys do on the main screen
-   (logo-pop in App.scss): a quick scale+rotate pulse and back.
-   Pure vertical hop/translate looked ugly and jerky; this matches
-   the main-screen feel exactly. Same pulse for both boys. */
+/* Click pop on the INNER layer only — the same pulse the logo boys do
+   on the main screen. It never interacts with the entrance animation,
+   which lives on the outer layer. */
 @keyframes boy-pop {
   0% { transform: scale(1) rotate(0deg); }
   50% { transform: scale(1.06) rotate(-2deg); }
@@ -17,10 +16,9 @@
 }
 .boy {
   position: fixed;
-  width: min(15vw, 170px);
-  height: 220px;
-  background-repeat: no-repeat;
-  background-size: contain;
+  /* Desktop size +20%: 170x220 -> 204x264. */
+  width: min(18vw, 204px);
+  height: 264px;
   /* Below cards (card .box is z-index 2): never intercept clicks meant
      for buttons/list items. Visible parts beside the card stay clickable. */
   z-index: 1;
@@ -31,29 +29,41 @@
 /* Kept mounted but invisible on Main/History/Join (no entrance replay). */
 .boys-hidden { visibility: hidden; pointer-events: none; }
 .boys-hidden .boy { pointer-events: none; }
-/* Desktop placement (user spec, x2 gaps):
-   - yellow (left): 12px (=6x2) from left edge. The 140px home button
-     sits bottom-left (left 20px, bottom 20px, 140px tall); yellow's
-     bottom = 20 + 140 + 24 (gap, was 12) = 184px, so the gap between
-     boy and home button doubles too.
-   - red (right): 32px (=16x2) from right edge, 12px (=6x2) from floor. */
+.boy-inner {
+  width: 100%;
+  height: 100%;
+  background-repeat: no-repeat;
+  background-size: contain;
+  transform-origin: bottom center;
+}
+.boy-inner.boy-jump { animation: boy-pop 0.3s ease-out; }
+/* Desktop placement (user spec):
+   - BOTH boys the SAME gap from their wall (user noticed the left gap
+     looked weaker than the right — now identical 24px).
+   - red (right): 12px from the floor (under the 0.67 app scale that
+     reads clearly, no longer "pasted to the floor").
+   - yellow (left): 24px gap above the home button. Home is now 98px
+     at left 20 / bottom 20, so yellow bottom = 20 + 98 + 24 = 142px. */
 .boy-yellow {
-  left: 12px;
-  bottom: 184px;
-  background-image: url("../../assets/images/main_character_yellow.png");
-  background-position: left bottom;
+  left: 24px;
+  bottom: 142px;
   animation: boy-in-left 0.55s ease-out both;
 }
+.boy-yellow .boy-inner {
+  background-image: url("../../assets/images/main_character_yellow.png");
+  background-position: left bottom;
+}
 .boy-red {
-  right: 32px;
+  right: 24px;
   bottom: 12px;
-  background-image: url("../../assets/images/main_character_red.png");
-  background-position: right bottom;
   animation: boy-in-right 0.55s ease-out both;
 }
-.boy-yellow.boy-jump, .boy-red.boy-jump { animation: boy-pop 0.3s ease-out; }
+.boy-red .boy-inner {
+  background-image: url("../../assets/images/main_character_red.png");
+  background-position: right bottom;
+}
 @media (max-width: 768px) {
   .boy { width: 64px; height: 88px; opacity: 0.5; }
   .boy-yellow { left: 8px; bottom: 112px; }
-  .boy-red { right: 20px; bottom: 72px; }
+  .boy-red { right: 8px; bottom: 72px; }
 }

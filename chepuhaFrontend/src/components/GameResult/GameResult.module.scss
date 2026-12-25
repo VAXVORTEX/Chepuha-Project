@@ -26,7 +26,7 @@
   max-width: 98%;
 
   @media (min-width: 769px) {
-    max-width: 1600px;
+    max-width: 1680px;
   }
   display: flex;
   flex-direction: column;
@@ -279,22 +279,22 @@
 .orderZoom { order: 3; flex-shrink: 0; margin: 0; }
 .orderSave { order: 4; flex-shrink: 0; margin: 0; margin-left: auto; }
 
-/* Home + Save pair: desktop 140px (shown x0.67 by .app-view scale,
-   so ~94px on screen — the "twice as big" the user asked for on PC).
+/* Home + Save pair: desktop 98px (=140 minus 30%, user said 140 was
+   too big; shown x0.67 by .app-view scale, so ~66px on screen).
    Phone keeps the smaller 64px pair below. */
 .iconButton {
   padding: 6px !important;
-  min-width: 140px;
-  min-height: 140px;
-  width: 140px;
-  height: 140px;
+  min-width: 98px;
+  min-height: 98px;
+  width: 98px;
+  height: 98px;
   border-radius: 50% !important;
   &:focus, &:focus-visible { outline: none; }
 }
 
 .iconImg {
-  width: 104px;
-  height: 104px;
+  width: 73px;
+  height: 73px;
   object-fit: contain;
   display: block;
   pointer-events: none;

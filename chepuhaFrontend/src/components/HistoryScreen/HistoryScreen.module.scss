@@ -26,7 +26,7 @@
        Boys stay outside it on the sides — card is wide but the viewport
        is wider with the scaled app-view, so they still fit. */
     @media (min-width: 769px) {
-        max-width: 1600px;
+        max-width: 1680px;
     }
 }
 
@@ -172,10 +172,10 @@
     bottom: 20px;
     z-index: 10000;
     padding: 6px;
-    width: 140px;
-    height: 140px;
-    min-width: 140px;
-    min-height: 140px;
+    width: 98px;
+    height: 98px;
+    min-width: 98px;
+    min-height: 98px;
     background-color: rgba(255, 255, 255, 0.5);
     border: 3px solid $black;
     border-radius: 50%;
@@ -194,8 +194,8 @@
     }
 
     .homeImg {
-        width: 104px;
-        height: 104px;
+        width: 73px;
+        height: 73px;
         object-fit: contain;
         display: block;
         pointer-events: none;
