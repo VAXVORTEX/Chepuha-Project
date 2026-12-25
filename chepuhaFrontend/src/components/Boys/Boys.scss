@@ -6,9 +6,19 @@
   from { transform: translateX(90px) scale(0.6); opacity: 0; }
   to { transform: translateX(0) scale(1); opacity: 0.85; }
 }
-@keyframes boy-bob {
-  0%, 100% { margin-bottom: 0; }
-  50% { margin-bottom: 10px; }
+/* Jump when the boy himself is clicked: hop up + sideways, then settle.
+   Runs once per click (class added/removed by Boys.tsx), NOT in a loop. */
+@keyframes boy-hop-left {
+  0% { transform: translate(0, 0); }
+  35% { transform: translate(14px, -26px) rotate(-3deg); }
+  70% { transform: translate(8px, -6px); }
+  100% { transform: translate(0, 0); }
+}
+@keyframes boy-hop-right {
+  0% { transform: translate(0, 0); }
+  35% { transform: translate(-14px, -26px) rotate(3deg); }
+  70% { transform: translate(-8px, -6px); }
+  100% { transform: translate(0, 0); }
 }
 .boy {
   position: fixed;
@@ -23,22 +33,27 @@
   z-index: 1;
   pointer-events: auto;
   cursor: pointer;
-  animation: boy-bob 2.4s ease-in-out infinite;
 }
 .boy:active { filter: brightness(1.25); }
+/* Left boy sits HIGHER, right boy LOWER (staggered like the logo art). */
 .boy-yellow {
   left: 0;
+  bottom: 64px;
   background-image: url("../../assets/images/main_character_yellow.png");
   background-position: left bottom;
-  animation: boy-in-left 0.55s ease-out both, boy-bob 2.4s ease-in-out 0.55s infinite;
+  animation: boy-in-left 0.55s ease-out both;
 }
 .boy-red {
   right: 6px;
+  bottom: 0;
   background-image: url("../../assets/images/main_character_red.png");
   background-position: right bottom;
-  animation: boy-in-right 0.55s ease-out both, boy-bob 2.7s ease-in-out 0.55s infinite;
+  animation: boy-in-right 0.55s ease-out both;
 }
+.boy-yellow.boy-jump { animation: boy-hop-left 0.45s ease-out; }
+.boy-red.boy-jump { animation: boy-hop-right 0.45s ease-out; }
 @media (max-width: 768px) {
   .boy { width: 72px; height: 96px; opacity: 0.55; }
-  .boy-red { bottom: 64px; }
+  .boy-yellow { bottom: 96px; }
+  .boy-red { bottom: 40px; }
 }

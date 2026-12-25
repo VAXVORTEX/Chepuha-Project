@@ -209,9 +209,14 @@ function App() {
   const playersListRef = useRef<HTMLDivElement>(null);
   const [logoPop, setLogoPop] = useState(false);
 
+  const logoPopTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const triggerLogoPop = () => {
-    setLogoPop(true);
     playSecretMusic();
+    setLogoPop(false);
+    if (logoPopTimer.current) clearTimeout(logoPopTimer.current);
+    // Next frame re-add class so the CSS animation restarts on EVERY click
+    requestAnimationFrame(() => setLogoPop(true));
+    logoPopTimer.current = setTimeout(() => setLogoPop(false), 320);
   };
 
   const { phase, didGameStart, currentRound, userAnswers, isCreatingLobby, isLobby, nickname, roomCode, selectedTemplate, error, allStories, storyIndex, selectedHistoryGame, joinedCount, totalCount, sessionId, playerId, isHost, currentRoundId, myStorySheetId, playerCount, roundStartedAt, allStorySheets, lobbyCreatedAt, answeredRoundId, gameLength, storyMode, hintsEnabled, colorHighlight, playerColor } = appState;
@@ -1596,7 +1601,8 @@ function App() {
         />
       )}
 
-      {phase !== Phases.Join && <Boys />}
+      {/* Boys: only on game-flow screens — not on Main (logo boys there), not in History, not in Join. */}
+      {phase !== Phases.Main && phase !== Phases.History && phase !== Phases.Join && <Boys />}
 
 
       { }
