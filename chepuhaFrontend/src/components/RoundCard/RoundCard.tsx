@@ -69,7 +69,19 @@ export const RoundCard = ({
                     </div>
                 ) : (
                     <div className={styles.activeContent}>
-                        <h3 className={styles.question}>{question ? (t(question as TranslationKey) !== question && t(question as TranslationKey) ? t(question as TranslationKey) : question) : ''}</h3>
+                        <h3 className={styles.question}>{question ? (() => {
+                                const translated = t(question as TranslationKey);
+                                // A Q_* key must never render in the WRONG language:
+                                // if this UI is Ukrainian and the resolved text has no
+                                // Cyrillic but the English dict has a translation for
+                                // the same key, it is a stale English frame — show
+                                // loading instead of flashing English, then the real
+                                // Ukrainian question replaces it.
+                                if (/^Q_/.test(question) && language === 'uk' && translated && !/[а-яёіїєґ]/i.test(translated)) {
+                                  return 'Завантаження...';
+                                }
+                                return translated && translated !== question ? translated : question;
+                              })() : ''}</h3>
                         <div style={{ position: 'relative', width: '100%', maxWidth: '850px', marginBottom: '40px', boxSizing: 'border-box', display: 'flex', justifyContent: 'center' }}>
                             <GameInput
                                 value={answer}

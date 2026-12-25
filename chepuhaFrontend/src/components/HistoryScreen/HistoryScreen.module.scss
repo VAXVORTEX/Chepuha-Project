@@ -22,9 +22,11 @@
     display: flex;
     flex-direction: column;
 
-    /* Desktop: narrower card so the two boys fit on the sides. */
+    /* Desktop: wide rectangular card again (room for the story text).
+       Boys stay outside it on the sides — card is wide but the viewport
+       is wider with the scaled app-view, so they still fit. */
     @media (min-width: 769px) {
-        max-width: 1120px;
+        max-width: 1600px;
     }
 }
 
@@ -162,18 +164,40 @@
     margin-top: 30px;
 }
 
+/* Home (back) button: round icon button, bottom-LEFT, same 70px size everywhere. */
+.actions {
+    justify-content: flex-start;
+}
+
 .GoBackButton {
-    padding: 10px 40px;
-    background-color: $gray-medium;
-    color: $white;
-    border-radius: 45px;
+    padding: 6px;
+    width: 70px;
+    height: 70px;
+    min-width: 70px;
+    min-height: 70px;
+    background-color: rgba(255, 255, 255, 0.5);
+    border: 3px solid $black;
+    border-radius: 50%;
     cursor: pointer;
-    @include font-32;
-    transition: transform 0.2s, background-color 0.2s;
-    border: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background-color 0.2s;
 
     &:hover {
-        transform: scale(1.05);
+        background-color: rgba(255, 255, 255, 0.65);
+    }
+
+    &:focus, &:focus-visible {
+        outline: none;
+    }
+
+    .homeImg {
+        width: 52px;
+        height: 52px;
+        object-fit: contain;
+        display: block;
+        pointer-events: none;
     }
 }
 
@@ -222,7 +246,15 @@
     }
 
     .GoBackButton {
-        font-size: 24px;
-        padding: 10px 20px;
+        width: 64px;
+        height: 64px;
+        min-width: 64px;
+        min-height: 64px;
+        padding: 5px;
+
+        .homeImg {
+            width: 46px;
+            height: 46px;
+        }
     }
 }

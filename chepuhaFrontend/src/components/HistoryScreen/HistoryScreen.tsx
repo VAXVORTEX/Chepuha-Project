@@ -3,6 +3,7 @@ import classNames from "classnames";
 import styles from "./HistoryScreen.module.scss";
 import { SavedGame } from "../../hooks/useHistory";
 import { useLanguage } from "../../contexts/LanguageContext";
+import iconHome from "../../assets/images/icon_home.png";
 
 interface HistoryScreenProps {
     games: SavedGame[];
@@ -36,8 +37,13 @@ const HistoryScreen: React.FC<HistoryScreenProps> = ({ games, onSelectGame, onHo
                         )}
                     </div>
                     <div className={styles.actions}>
-                        <button className={styles.GoBackButton} onClick={onHome}>
-                            {t('BACK_TO_MENU')}
+                        <button
+                            className={styles.GoBackButton}
+                            onClick={onHome}
+                            aria-label={String(t('BACK_TO_MENU' as any) || 'Назад')}
+                            title={String(t('BACK_TO_MENU' as any) || 'Назад')}
+                        >
+                            <img src={iconHome} alt="" className={styles.homeImg} />
                         </button>
                     </div>
                 </div>

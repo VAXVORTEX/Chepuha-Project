@@ -1537,9 +1537,15 @@ function App() {
                   heldSheetId = allStorySheets.find(s => s.playerId === targetPlayerId)?.sheetId;
                 }
                 const heldSheetObj = heldSheetId ? allStorySheets.find(s => s.sheetId === heldSheetId) : null;
-                // If it has a generated question, use it.
+                // If it has a generated question, use it (guarded: never show
+                // a Latin-only question in a Ukrainian UI — it is a stale
+                // English frame from generation under the wrong language).
                 if (heldSheetObj && heldSheetObj.current_ai_question) {
-                  return heldSheetObj.current_ai_question;
+                  const q = String(heldSheetObj.current_ai_question);
+                  if (language === 'uk' && !/[а-яёіїєґ]/i.test(q) && /[a-z]/i.test(q)) {
+                    return 'Завантаження...';
+                  }
+                  return q;
                 }
                 // NEVER fall back to the raw template question for custom_ai:
                 // that key renders through t() and flashes English for a frame
@@ -1629,6 +1635,23 @@ function App() {
 
       {(isCreatingLobby || isLobby || phase === Phases.Join) && phase !== Phases.End && phase !== Phases.History && (
         <HomeIcon onClick={goHome} className="homeIconPos" />
+      )}
+
+      {/* Explicit loading overlay while the game starts: the lobby button
+          alone was easy to miss ("I click and nothing happens for ages"). */}
+      {appState.isStartingGame && (
+        <div className="starting-overlay" role="status" aria-live="polite">
+          <div className="starting-card">
+            <div className="starting-spinner" aria-hidden="true" />
+            <div className="starting-text">
+              {language === 'en' ? 'Starting game' : 'Запускаємо гру'}
+              <span className="starting-dots"><span>.</span><span>.</span><span>.</span></span>
+            </div>
+            <div className="starting-sub">
+              {language === 'en' ? 'Creating questions and rounds…' : 'Створюємо питання та раунди…'}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

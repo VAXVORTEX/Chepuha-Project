@@ -6,58 +6,58 @@
   from { transform: translateX(90px) scale(0.6); opacity: 0; }
   to { transform: translateX(0) scale(1); opacity: 0.85; }
 }
-/* Jump when the boy himself is clicked: hop up + sideways, then settle.
-   Runs once per click (class added/removed by Boys.tsx), NOT in a loop. */
+/* Click hop: smooth arc up + toward the screen centre, then settle back
+   along the SAME arc. One direction only — no jerk to the opposite side
+   at the end (the old 70% keyframe snapped back the wrong way). */
 @keyframes boy-hop-left {
-  0% { transform: translate(0, 0); }
-  35% { transform: translate(14px, -26px) rotate(-3deg); }
-  70% { transform: translate(8px, -6px); }
-  100% { transform: translate(0, 0); }
+  0% { transform: translate(0, 0) rotate(0deg); }
+  45% { transform: translate(16px, -30px) rotate(-4deg); }
+  100% { transform: translate(0, 0) rotate(0deg); }
 }
 @keyframes boy-hop-right {
-  0% { transform: translate(0, 0); }
-  35% { transform: translate(-14px, -26px) rotate(3deg); }
-  70% { transform: translate(-8px, -6px); }
-  100% { transform: translate(0, 0); }
+  0% { transform: translate(0, 0) rotate(0deg); }
+  45% { transform: translate(-16px, -30px) rotate(4deg); }
+  100% { transform: translate(0, 0) rotate(0deg); }
 }
 .boy {
   position: fixed;
-  bottom: 0;
   width: min(15vw, 170px);
   height: 220px;
   background-repeat: no-repeat;
   background-size: contain;
-  /* Below cards (card .box is z-index 2): a boy must never intercept clicks
-     meant for buttons/list items underneath him. Visible boy parts beside
-     the card stay clickable. */
+  /* Below cards (card .box is z-index 2): never intercept clicks meant
+     for buttons/list items. Visible parts beside the card stay clickable. */
   z-index: 1;
   pointer-events: auto;
   cursor: pointer;
 }
 .boy:active { filter: brightness(1.25); }
-/* Kept mounted but invisible on Main/History/Join: entrance animation
-   plays once and does NOT replay when returning from History. */
+/* Kept mounted but invisible on Main/History/Join (no entrance replay). */
 .boys-hidden { visibility: hidden; pointer-events: none; }
 .boys-hidden .boy { pointer-events: none; }
-/* Left boy sits HIGHER, right boy LOWER (staggered like the logo art). */
+/* Desktop placement (user spec):
+   - yellow (left): 6px from left edge, lifted 90px up (above the home
+     button which sits bottom-left), hops RIGHT toward centre.
+   - red (right): 16px from right edge (room to hop left), 6px higher
+     than before, hops LEFT toward centre. */
 .boy-yellow {
-  left: 0;
-  bottom: 64px;
+  left: 6px;
+  bottom: 90px;
   background-image: url("../../assets/images/main_character_yellow.png");
   background-position: left bottom;
   animation: boy-in-left 0.55s ease-out both;
 }
 .boy-red {
-  right: 6px;
-  bottom: 0;
+  right: 16px;
+  bottom: 6px;
   background-image: url("../../assets/images/main_character_red.png");
   background-position: right bottom;
   animation: boy-in-right 0.55s ease-out both;
 }
-.boy-yellow.boy-jump { animation: boy-hop-left 0.45s ease-out; }
-.boy-red.boy-jump { animation: boy-hop-right 0.45s ease-out; }
+.boy-yellow.boy-jump { animation: boy-hop-left 0.5s ease-out; }
+.boy-red.boy-jump { animation: boy-hop-right 0.5s ease-out; }
 @media (max-width: 768px) {
-  .boy { width: 72px; height: 96px; opacity: 0.55; }
-  .boy-yellow { bottom: 96px; }
-  .boy-red { bottom: 40px; }
+  .boy { width: 64px; height: 88px; opacity: 0.5; }
+  .boy-yellow { left: 4px; bottom: 104px; }
+  .boy-red { right: 10px; bottom: 36px; }
 }

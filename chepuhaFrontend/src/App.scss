@@ -699,6 +699,69 @@ body.translated-ltr, body.translated-rtl {
   right: 60px;
 }
 
+/* Game-start loading overlay: shown immediately on "Почати гру" click,
+   covers the lobby while questions/rounds are being created. */
+.starting-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(20, 20, 24, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 20000;
+  pointer-events: all;
+}
+
+.starting-card {
+  background: $white;
+  border: 5px solid $black;
+  border-radius: 28px;
+  padding: 34px 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  box-shadow: 0 12px 0 rgba(0, 0, 0, 0.35);
+  max-width: 92vw;
+  text-align: center;
+}
+
+.starting-spinner {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  border: 7px solid rgba(0, 0, 0, 0.15);
+  border-top-color: $red;
+  animation: starting-spin 0.8s linear infinite;
+}
+
+@keyframes starting-spin {
+  to { transform: rotate(360deg); }
+}
+
+.starting-text {
+  @include font-pangolin(44);
+  color: $black;
+}
+
+.starting-sub {
+  @include font-pangolin(28);
+  color: $gray-medium;
+}
+
+.starting-dots span {
+  display: inline-block;
+  animation: starting-dot-blink 1.2s infinite both;
+}
+
+@keyframes starting-dot-blink {
+  0%, 20% { opacity: 0.2; }
+  50% { opacity: 1; }
+  80%, 100% { opacity: 0.2; }
+}
+.starting-dots span:nth-child(2) { animation-delay: 0.2s; }
+.starting-dots span:nth-child(3) { animation-delay: 0.4s; }
+
 .homeIconPos {
   position: absolute;
   bottom: 10px !important;
@@ -717,9 +780,15 @@ body.translated-ltr, body.translated-rtl {
   transition: transform 0.2s ease, background-color 0.2s ease;
   transform-origin: bottom left;
 
+  /* No glow/scale on hover or keyboard focus — it looked lit up on
+     the last-topic screen. Same calm look everywhere. */
   &:hover {
-    transform: scale(1.05);
-    background-color: rgba(255, 255, 255, 0.8);
+    background-color: rgba(255, 255, 255, 0.65);
+  }
+
+  &:focus, &:focus-visible {
+    outline: none;
+    background-color: rgba(255, 255, 255, 0.5);
   }
 
   img {
@@ -1970,10 +2039,10 @@ body.translated-ltr, body.translated-rtl {
 
   .homeIconPos {
     position: absolute !important;
-    width: 45px !important;
-    height: 45px !important;
-    bottom: 60px !important;
-    left: 15px !important;
+    width: 64px !important;
+    height: 64px !important;
+    bottom: 24px !important;
+    left: 12px !important;
     right: auto !important;
     background-color: rgba(255, 255, 255, 0.5) !important;
     border: 3px solid #000000 !important;
