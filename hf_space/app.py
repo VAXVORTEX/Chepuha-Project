@@ -192,7 +192,7 @@ async def _edge_stream(text: str, voice: str) -> bytes:
 async def _edge_stream_with_timeout(text: str, voice: str, timeout: float = 10.0) -> bytes:
     return await asyncio.wait_for(_edge_stream(text, voice), timeout=timeout)
 
-async def _edge_stream_retry(text: str, voice: str, attempts: int = 2, timeout: float = 10.0) -> bytes:
+async def _edge_stream_retry(text: str, voice: str, attempts: int = 3, timeout: float = 15.0) -> bytes:
     last = None
     for i in range(attempts):
         try:
@@ -357,6 +357,7 @@ current_rvc_model = None
 rvc_converter = None
 RVC_AVAILABLE = True
 RVC_ERROR = ""
+LAST_ERROR = ""
 
 RVC_MODELS_DIR = "rvc_models"
 if not os.path.exists(RVC_MODELS_DIR):
@@ -381,7 +382,7 @@ def get_rvc_converter():
         return None
 
 def get_cache_path(text: str, voice: str) -> str:
-    hash_str = hashlib.md5(f"v3_chars_{text}_{voice}".encode('utf-8')).hexdigest()
+    hash_str = hashlib.md5(f"v4_chars_{text}_{voice}".encode('utf-8')).hexdigest()
     return os.path.join(CACHE_DIR, f"{hash_str}.wav")
 
 def rvc_convert(base_wav: bytes, voice: str, rvc_model_path: str) -> bytes:
@@ -415,14 +416,16 @@ def rvc_convert(base_wav: bytes, voice: str, rvc_model_path: str) -> bytes:
             }
             pitch = pitch_map.get(voice, 0)
             # protect_ab helps keep fricatives/plosives clear in singing-style models
-            converter.set_params(f0method="rmvpe", f0up_key=pitch, index_rate=0.6, protect_ab=0.35)
+            converter.set_params(f0method="rmvpe", f0up_key=pitch, index_rate=0.6, protect=0.35)
             converter.infer_file(input_path=temp_in, output_path=temp_out)
         if not os.path.exists(temp_out) or os.path.getsize(temp_out) < 200:
             return base_wav
         with open(temp_out, "rb") as f:
             return f.read()
     except Exception as rvc_e:
-        print(f"RVC conversion failed, using base voice: {rvc_e}")
+        global LAST_ERROR
+        LAST_ERROR = traceback.format_exc()[-1200:]
+        print(f"RVC conversion failed ({voice}), using base voice: {rvc_e!r}")
         return base_wav
     finally:
         for p in (temp_in, temp_out):
@@ -462,6 +465,8 @@ def debug_info():
         "silero_error": silero_error[-400:],
         "models_dir": RVC_MODELS_DIR,
         "models_files": os.listdir(RVC_MODELS_DIR) if os.path.exists(RVC_MODELS_DIR) else [],
+        "models_sizes": {n: os.path.getsize(os.path.join(RVC_MODELS_DIR, n)) for n in (os.listdir(RVC_MODELS_DIR) if os.path.exists(RVC_MODELS_DIR) else []) if n.endswith('.pth')},
+        "last_error": LAST_ERROR,
         "packages": packages,
     }
 
@@ -514,11 +519,19 @@ def tts_logic(text: str, voice: str):
         mp3_parts = edge_synth_many([(voices[l], t) for l, t in segments])
         base_wav = mp3_list_to_wav(mp3_parts)
     except Exception as edge_e:
-        print(f"edge-tts failed ({segments}), falling back to Silero: {edge_e}")
+        global LAST_ERROR
+        LAST_ERROR = traceback.format_exc()[-1200:]
+        print(f"edge-tts failed ({segments}), falling back to Silero: {edge_e!r}")
 
     # --- Fallback: Silero UA with transliteration ---
     if base_wav is None:
-        base_wav = silero_wav(text, voice, is_rvc)
+        try:
+            base_wav = silero_wav(text, voice, is_rvc)
+        except HTTPException:
+            raise
+        except Exception as sil_e:
+            LAST_ERROR = traceback.format_exc()[-1200:]
+            raise HTTPException(status_code=503, detail=f"TTS engines failed: {sil_e!r} | {LAST_ERROR[-400:]}")
 
     # --- Character voice: RVC model on top of the neutral base (always for character voices) ---
     if is_rvc:
