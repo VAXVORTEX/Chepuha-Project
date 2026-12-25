@@ -33,7 +33,7 @@ async function canonicalizeTopic(topic, apiKey) {
                 messages: [
                     {
                         role: 'system',
-                        content: 'If the user input is a real video game, movie, anime, or streamer/youtuber (even in Cyrillic/slang/typo, e.g. Айзек -> The Binding of Isaac (video game), Мьюдженикс -> Mewgenics, Фортнайт -> Fortnite, Джесус -> JesusAVGN), output ONLY its exact English Wikipedia page title (add "(video game)" if ambiguous). If it is a made-up/unknown word or generic word (like геп), output NONE.'
+                        content: 'If the user input is a real video game, movie, TV show, anime, manga, book, song, music band/artist, streamer/youtuber, meme or internet phenomenon (even in Cyrillic/slang/typo, e.g. Айзек -> The Binding of Isaac (video game), Мьюдженикс -> Mewgenics, Фортнайт -> Fortnite, Джесус -> JesusAVGN, Ночные Снайперы -> Nochniye Snaypery (band), песня про медведя -> Bear song meme), output ONLY its exact English Wikipedia page title (add "(video game)"/"(band)"/"(song)" if ambiguous). Recognise ANY media: games, films, series, anime, music and songs, memes, streamers, books, real people/figures — use your knowledge of world culture and the internet. If it is a made-up/unknown word or generic word (like геп), output NONE.'
                     },
                     { role: 'user', content: topic }
                 ],
@@ -207,7 +207,7 @@ export default async function handler(req, res) {
         if (searchTopic) {
             const webContext = await searchWebContext(searchTopic, apiKey);
             const groundingMsg = webContext
-                ? `ДОВІДКА З ІНТЕРНЕТУ ПРО ТЕМУ "${searchTopic}":\n${webContext}\nУВАГА: Використовуй ПЕРЕДУСІМ точні факти про гру/персону (реальні механіки, вороги, персонажі). Ігноруй випадкових тезок (напр. Айзек Азімов, якщо тема — гра Айзек). Не викривляй механіки та не вигадуй неіснуючих порталів чи предметів!`
+                ? `ДОВІДКА З ІНТЕРНЕТУ ПРО ТЕМУ "${searchTopic}":\n${webContext}\nУВАГА: Використовуй ПЕРЕДУСІМ точні факти про тему — це може бути гра, фільм, серіал, аніме, книга, ПІСНЯ чи ВУРСЬКИЙ гурт/виконавець, стрімер, мем чи реальна людина. Бери реальні персонажі, події, тексти пісень, меми та лор. Ігноруй випадкових тезок і не вигадуй неіснуючих фактів!`
                 : `У відкритих джерелах не знайдено точної статті про "${searchTopic}". Якщо це вигадане або сленгове слово — НЕ питай "хто це / що це?", а придумай яскравий, смішний ігровий світ через асоціації, співзвуччя та каламбури.`;
 
             finalMessages = [

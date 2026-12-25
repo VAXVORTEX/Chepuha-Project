@@ -1542,8 +1542,10 @@ function App() {
                 // English frame from generation under the wrong language).
                 if (heldSheetObj && heldSheetObj.current_ai_question) {
                   const q = String(heldSheetObj.current_ai_question);
-                  if (language === 'uk' && !/[а-яёіїєґ]/i.test(q) && /[a-z]/i.test(q)) {
-                    return 'Завантаження...';
+                  const qUk = /[а-яёіїєґ]/i.test(q);
+                  const qEn = /[a-z]/i.test(q) && !qUk;
+                  if ((language === 'uk' && qEn) || (language === 'en' && qUk)) {
+                    return language === 'en' ? 'Loading...' : 'Завантаження...';
                   }
                   return q;
                 }

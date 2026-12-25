@@ -29,7 +29,7 @@ const Boys: React.FC<{ visible?: boolean }> = ({ visible = true }) => {
     playSecretMusic();
     setJumping(id);
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setJumping(null), 320);
+    timer.current = setTimeout(() => setJumping(null), 365);
   }, []);
 
   return (

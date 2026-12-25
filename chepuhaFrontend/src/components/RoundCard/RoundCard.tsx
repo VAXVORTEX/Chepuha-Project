@@ -71,14 +71,24 @@ export const RoundCard = ({
                     <div className={styles.activeContent}>
                         <h3 className={styles.question}>{question ? (() => {
                                 const translated = t(question as TranslationKey);
-                                // A Q_* key must never render in the WRONG language:
-                                // if this UI is Ukrainian and the resolved text has no
-                                // Cyrillic but the English dict has a translation for
-                                // the same key, it is a stale English frame — show
-                                // loading instead of flashing English, then the real
-                                // Ukrainian question replaces it.
-                                if (/^Q_/.test(question) && language === 'uk' && translated && !/[а-яёіїєґ]/i.test(translated)) {
-                                  return 'Завантаження...';
+                                // A Q_* key must NEVER render in the wrong language
+                                // (both directions): uk UI + Latin-only resolved
+                                // text, or en UI + Cyrillic-only resolved text,
+                                // means a stale frame from the other language —
+                                // show loading instead of flashing, then the real
+                                // question in the current language replaces it.
+                                const looksUk = translated && /[а-яёіїєґ]/i.test(translated);
+                                const looksEn = translated && /[a-z]/i.test(translated) && !looksUk;
+                                if (/^Q_/.test(question) && ((language === 'uk' && looksEn) || (language === 'en' && looksUk))) {
+                                  return language === 'en' ? 'Loading...' : 'Завантаження...';
+                                }
+                                // Raw (non-key) question text: same guard both ways.
+                                if (!/^Q_/.test(question)) {
+                                  const rawUk = /[а-яёіїєґ]/i.test(question);
+                                  const rawEn = /[a-z]/i.test(question) && !rawUk;
+                                  if ((language === 'uk' && rawEn) || (language === 'en' && rawUk)) {
+                                    return language === 'en' ? 'Loading...' : 'Завантаження...';
+                                  }
                                 }
                                 return translated && translated !== question ? translated : question;
                               })() : ''}</h3>

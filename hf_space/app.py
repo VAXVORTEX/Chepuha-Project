@@ -381,8 +381,45 @@ def get_rvc_converter():
         return None
 
 def get_cache_path(text: str, voice: str) -> str:
-    hash_str = hashlib.md5(f"v4_chars_{text}_{voice}".encode('utf-8')).hexdigest()
+    hash_str = hashlib.md5(f"v5_norm_{text}_{voice}".encode('utf-8')).hexdigest()
     return os.path.join(CACHE_DIR, f"{hash_str}.wav")
+
+# --- Text normalisation for pronunciation (numbers/symbols read badly raw) ---
+_NUM_WORDS_UK = {0:'нуль',1:'один',2:'два',3:'три',4:'чотири',5:"п'ять",6:'шість',7:'сім',8:'вісім',9:"дев'ять",10:'десять',11:'одинадцять',12:'дванадцять',13:'тринадцять',14:'чотирнадцять',15:"п'ятнадцять",16:'шістнадцять',17:'сімнадцять',18:'вісімнадцять',19:"дев'ятнадцять",20:'двадцять',30:'тридцять',40:'сорок',50:"п'ятдесят",60:'шістдесят',70:'сімдесят',80:'вісімдесят',90:"дев'яносто",100:'сто',200:'двісті',300:'триста',400:'чотириста',500:"п'ятсот",600:'шістсот',700:'сімсот',800:'вісімсот',900:"дев'ятсот"}
+def _num_to_uk(n: int) -> str:
+    if n in _NUM_WORDS_UK: return _NUM_WORDS_UK[n]
+    if 21 <= n <= 99:
+        tens, ones = divmod(n, 10)
+        return _NUM_WORDS_UK.get(tens*10,'') + ((' ' + _NUM_WORDS_UK[ones]) if ones else '')
+    if 100 < n < 1000:
+        h, rest = divmod(n, 100)
+        return _NUM_WORDS_UK.get(h*100,'') + ((' ' + _num_to_uk(rest)) if rest else '')
+    return str(n)
+
+def normalize_for_tts(text: str) -> str:
+    """Expand bare numbers (when the text is mostly Ukrainian) and common
+    abbreviations so voices read them naturally instead of digit-by-digit.
+    Latin/English segments keep their digits (Edge handles them well)."""
+    dom = detect_lang(text)
+    if dom == 'uk':
+        text = re.sub(r'(?<![\w.])\d{1,3}(?![\w.])', lambda m: _num_to_uk(int(m.group(0))), text)
+        text = re.sub(r'\bт\.д\.', 'і так далі', text)
+        text = re.sub(r'\bт\.п\.', 'тому подібне', text)
+    text = text.replace('&', ' і ').replace('@', ' е́т ').replace('#', ' номер ')
+    text = re.sub(r'\s+', ' ', text).strip()
+    return text
+
+def cleanup_cache(max_files: int = 400):
+    """Keep the disk cache bounded: drop oldest files past the cap."""
+    try:
+        files = sorted(
+            (os.path.join(CACHE_DIR, f) for f in os.listdir(CACHE_DIR) if f.endswith('.wav')),
+            key=lambda fp: os.path.getmtime(fp))
+        for fp in files[:max(0, len(files) - max_files)]:
+            try: os.remove(fp)
+            except OSError: pass
+    except Exception:
+        pass
 
 def rvc_convert(base_wav: bytes, voice: str, rvc_model_path: str) -> bytes:
     global current_rvc_model
@@ -496,6 +533,7 @@ def tts_logic(text: str, voice: str):
         if last_punct > 400:
             text = text[:last_punct]
     text = text.replace('…', ' ... ').strip()
+    text = normalize_for_tts(text)
 
     if not text:
         silence = np.zeros(SAMPLE_RATE, dtype=np.float32)
@@ -541,4 +579,5 @@ def tts_logic(text: str, voice: str):
 
     with open(cache_path, "wb") as f:
         f.write(final_audio)
+    cleanup_cache()
     return Response(content=final_audio, media_type="audio/wav")
