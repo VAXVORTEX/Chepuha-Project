@@ -702,7 +702,8 @@ body.translated-ltr, body.translated-rtl {
 .homeIconPos {
   position: absolute;
   bottom: 10px !important;
-  right: 10px !important;
+  left: 10px !important;
+  right: auto !important;
   width: 70px;
   height: 70px;
   background-color: rgba(255, 255, 255, 0.5);
@@ -714,7 +715,7 @@ body.translated-ltr, body.translated-rtl {
   cursor: pointer;
   z-index: 10000;
   transition: transform 0.2s ease, background-color 0.2s ease;
-  transform-origin: bottom right;
+  transform-origin: bottom left;
 
   &:hover {
     transform: scale(1.05);
@@ -1972,7 +1973,8 @@ body.translated-ltr, body.translated-rtl {
     width: 45px !important;
     height: 45px !important;
     bottom: 60px !important;
-    right: 15px !important;
+    left: 15px !important;
+    right: auto !important;
     background-color: rgba(255, 255, 255, 0.5) !important;
     border: 3px solid #000000 !important;
     border-radius: 50% !important;
@@ -1981,7 +1983,7 @@ body.translated-ltr, body.translated-rtl {
     justify-content: center !important;
     z-index: 10000 !important;
     pointer-events: auto !important;
-    transform-origin: bottom right !important;
+    transform-origin: bottom left !important;
 
     img {
       width: 60% !important;

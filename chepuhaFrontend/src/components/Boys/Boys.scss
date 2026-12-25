@@ -17,7 +17,10 @@
   height: 220px;
   background-repeat: no-repeat;
   background-size: contain;
-  z-index: 102;
+  /* Below cards (card .box is z-index 2): a boy must never intercept clicks
+     meant for buttons/list items underneath him. Visible boy parts beside
+     the card stay clickable. */
+  z-index: 1;
   pointer-events: auto;
   cursor: pointer;
   animation: boy-bob 2.4s ease-in-out infinite;
