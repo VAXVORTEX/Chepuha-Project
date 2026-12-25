@@ -2,6 +2,7 @@ import os
 import io
 import re
 import time
+import wave
 import asyncio
 import hashlib
 import shutil
@@ -72,21 +73,112 @@ EDGE_FEMALE = {
 }
 FEMALE_VOICES = {'mita'}
 
-_RU_WORDS = re.compile(
-    r'\b(что|это|как|его|она|они|нет|для|или|уже|был|была|было|очень|только|который|привет|пожалуйста|спасибо|меня|тебя|себя|ещё|еще|почему|потому|когда|чтобы|можно|надо|есть|тут|там)\b',
-    re.IGNORECASE,
-)
+# Unambiguous Russian words (words shared with Ukrainian like "для", "тут", "там", "нас", "уже" are NOT here)
+_RU_WORD_SET = {
+    'что', 'это', 'как', 'его', 'её', 'она', 'они', 'нет', 'или', 'был', 'была', 'было', 'были',
+    'очень', 'только', 'который', 'привет', 'пожалуйста', 'спасибо', 'меня', 'тебя', 'себя',
+    'ещё', 'еще', 'почему', 'потому', 'когда', 'чтобы', 'можно', 'надо', 'есть', 'этот', 'эта',
+    'эти', 'тот', 'ему', 'ей', 'их', 'всё', 'будет', 'будут', 'тоже', 'него', 'неё',
+    'пошёл', 'пошел', 'дела', 'смешно',
+}
+
+# Unambiguous Ukrainian words (shared spellings like "сказали", "жили", "буду", "пошли" are NOT here)
+_UK_WORD_SET = {
+    'що', 'це', 'як', 'його', 'її', 'він', 'вона', 'вони', 'немає', 'або', 'був', 'була', 'було', 'були',
+    'дуже', 'тільки', 'лише', 'який', 'яка', 'яке', 'які', 'привіт', 'дякую', 'ласка',
+    'мене', 'тебе', 'себе', 'ще', 'чому', 'коли', 'щоб', 'можна', 'треба', 'є',
+    'цей', 'ця', 'ці', 'йому', 'їй', 'їх', 'буде', 'будуть', 'пішов', 'пішла', 'пішли',
+    'також', 'теж', 'нього', 'неї', 'але', 'чи', 'ось', 'десь', 'тепер', 'зараз', 'знову',
+}
+
+_WORD_RE = re.compile(r"[A-Za-zА-Яа-яЁёІіЇїЄєҐґ]+(?:['’ʼ][A-Za-zА-Яа-яЁёІіЇїЄєҐґ]+)*")
+_RU_SPECIFIC_RE = re.compile(r'[ыэъёЫЭЪЁ]')
+_UK_SPECIFIC_RE = re.compile(r'[іїєґІЇЄҐ]')
+
+def _strip_word(word: str) -> str:
+    return word.lower().strip('.,!?;:"()…-—–«»')
+
+def word_lang(word: str, default_cyr: str = 'uk'):
+    """Language of a single word/token: 'en', 'ru', 'uk' or None for punctuation/numbers.
+    Unknown Cyrillic words fall back to default_cyr (the document's dominant Cyrillic language)."""
+    w = _strip_word(word)
+    lat = len(re.findall(r'[A-Za-z]', w))
+    cyr = len(re.findall(r'[а-яёА-ЯЁіїєґІЇЄҐ]', w))
+    if lat == 0 and cyr == 0:
+        return None
+    if lat >= cyr:
+        return 'en'
+    if _RU_SPECIFIC_RE.search(w) or w in _RU_WORD_SET:
+        return 'ru'
+    if _UK_SPECIFIC_RE.search(w) or w in _UK_WORD_SET:
+        return 'uk'
+    return default_cyr
+
+def _text_script_score(text: str):
+    """Count clearly-Russian and clearly-Ukrainian word markers in the text."""
+    ru = uk = 0
+    for m in _WORD_RE.finditer(text):
+        w = m.group(0).lower()
+        if _RU_SPECIFIC_RE.search(w):
+            ru += 1
+        elif _UK_SPECIFIC_RE.search(w):
+            uk += 1
+        elif w in _RU_WORD_SET:
+            ru += 1
+        elif w in _UK_WORD_SET:
+            uk += 1
+    return ru, uk
 
 def detect_lang(text: str) -> str:
+    """Dominant language of the whole text: 'en', 'ru' or 'uk'."""
     cyr = len(re.findall(r'[а-яёА-ЯЁіїєґІЇЄҐ]', text))
     lat = len(re.findall(r'[A-Za-z]', text))
     if cyr == 0:
         return 'en'
     if lat > cyr * 1.5:
         return 'en'
-    if re.search(r'[ыэъёЫЭЪЁ]', text) or _RU_WORDS.search(text):
+    ru, uk = _text_script_score(text)
+    if ru > uk:
+        return 'ru'
+    if uk > ru:
+        return 'uk'
+    if _RU_SPECIFIC_RE.search(text) and not _UK_SPECIFIC_RE.search(text):
         return 'ru'
     return 'uk'
+
+def split_lang_segments(text: str):
+    """Split text into consecutive same-language segments so every language gets its own native voice.
+    E.g. 'Hornet у кросівках' -> [('en', 'Hornet'), ('uk', 'у кросівках')]."""
+    dom = detect_lang(text)
+    default_cyr = dom if dom in ('ru', 'uk') else 'uk'
+    tokens = re.findall(r'\S+\s*', text)
+    segs = []
+    cur_lang = None
+    cur_text = ''
+    for tok in tokens:
+        lang = word_lang(tok.strip(), default_cyr)
+        if lang is None or cur_lang is None:
+            cur_text += tok
+            if lang and cur_lang is None:
+                cur_lang = lang
+            continue
+        if lang == cur_lang:
+            cur_text += tok
+        else:
+            segs.append((cur_lang, cur_text.strip()))
+            cur_lang, cur_text = lang, tok
+    if cur_text.strip() and cur_lang:
+        segs.append((cur_lang, cur_text.strip()))
+    if not segs:
+        segs = [(default_cyr, text)]
+    # Too many tiny switches -> synthesizing each would be slow; fall back to one dominant language.
+    if len(segs) > 8:
+        total = {}
+        for l, t in segs:
+            total[l] = total.get(l, 0) + len(t)
+        best = max(total, key=total.get)
+        return [(best, text)]
+    return segs
 
 async def _edge_stream(text: str, voice: str) -> bytes:
     import edge_tts
@@ -100,28 +192,52 @@ async def _edge_stream(text: str, voice: str) -> bytes:
 async def _edge_stream_with_timeout(text: str, voice: str, timeout: float = 10.0) -> bytes:
     return await asyncio.wait_for(_edge_stream(text, voice), timeout=timeout)
 
-def edge_synth_mp3(text: str, voice: str, attempts: int = 2) -> bytes:
-    last = ""
+async def _edge_stream_retry(text: str, voice: str, attempts: int = 2, timeout: float = 10.0) -> bytes:
+    last = None
     for i in range(attempts):
         try:
-            mp3 = asyncio.run(_edge_stream_with_timeout(text, voice))
-            if mp3:
-                return mp3
-            last = "empty audio"
+            data = await asyncio.wait_for(_edge_stream(text, voice), timeout=timeout)
+            if data:
+                return data
+            last = RuntimeError("empty audio")
         except Exception as e:
-            last = repr(e)
-        time.sleep(0.4 * (i + 1))
-    raise RuntimeError(f"edge-tts failed: {last}")
+            last = e
+        await asyncio.sleep(0.4 * (i + 1))
+    raise RuntimeError(f"edge-tts failed ({voice}): {last!r}")
 
-def mp3_to_wav(mp3: bytes) -> bytes:
-    proc = subprocess.run(
-        ['ffmpeg', '-hide_banner', '-loglevel', 'error', '-f', 'mp3', '-i', 'pipe:0',
-         '-ar', str(SAMPLE_RATE), '-ac', '1', '-f', 'wav', 'pipe:1'],
-        input=mp3, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30
-    )
-    if proc.returncode != 0 or len(proc.stdout) < 200:
-        raise RuntimeError("ffmpeg mp3->wav failed: " + proc.stderr.decode('utf-8', 'ignore')[:200])
-    return proc.stdout
+def edge_synth_many(items) -> list:
+    """Synthesize several (voice, text) pairs in parallel, preserving order."""
+    if len(items) == 1:
+        voice, text = items[0]
+        return [asyncio.run(_edge_stream_retry(text, voice))]
+
+    async def runner():
+        tasks = [_edge_stream_retry(text, voice) for voice, text in items]
+        return await asyncio.gather(*tasks)
+
+    return asyncio.run(runner())
+
+def mp3_list_to_wav(mp3_list) -> bytes:
+    """Decode mp3 chunks to 48k mono PCM and join them into one WAV (short pause between chunks)."""
+    pcm_chunks = []
+    for mp3 in mp3_list:
+        proc = subprocess.run(
+            ['ffmpeg', '-hide_banner', '-loglevel', 'error', '-f', 'mp3', '-i', 'pipe:0',
+             '-ar', str(SAMPLE_RATE), '-ac', '1', '-f', 's16le', 'pipe:1'],
+            input=mp3, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30
+        )
+        if proc.returncode != 0 or len(proc.stdout) < 200:
+            raise RuntimeError("ffmpeg mp3->pcm failed: " + proc.stderr.decode('utf-8', 'ignore')[:200])
+        pcm_chunks.append(proc.stdout)
+    pause = b'\x00\x00' * int(SAMPLE_RATE * 0.06)
+    pcm = pause.join(pcm_chunks)
+    buf = io.BytesIO()
+    with wave.open(buf, 'wb') as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(SAMPLE_RATE)
+        w.writeframes(pcm)
+    return buf.getvalue()
 
 # ---------------------------------------------------------------------------
 # 2) Fallback engine: Silero UA (lazy, never crashes the app at import time)
@@ -384,15 +500,15 @@ def tts_logic(text: str, voice: str):
     rvc_model_path = os.path.join(RVC_MODELS_DIR, f"{voice}.pth")
     is_rvc = os.path.exists(rvc_model_path)
 
-    # --- Base speech: Edge neural voice in the detected language ---
-    lang = detect_lang(text)
-    edge_voice = (EDGE_FEMALE if voice in FEMALE_VOICES else EDGE_MALE)[lang]
+    # --- Base speech: Edge neural voices, one per language segment (uk / ru / en) ---
+    voices = EDGE_FEMALE if voice in FEMALE_VOICES else EDGE_MALE
+    segments = split_lang_segments(text)
     base_wav = None
     try:
-        mp3 = edge_synth_mp3(text, edge_voice)
-        base_wav = mp3_to_wav(mp3)
+        mp3_parts = edge_synth_many([(voices[l], t) for l, t in segments])
+        base_wav = mp3_list_to_wav(mp3_parts)
     except Exception as edge_e:
-        print(f"edge-tts failed ({edge_voice}), falling back to Silero: {edge_e}")
+        print(f"edge-tts failed ({segments}), falling back to Silero: {edge_e}")
 
     # --- Fallback: Silero UA with transliteration ---
     if base_wav is None:
