@@ -386,6 +386,7 @@ def get_cache_path(text: str, voice: str) -> str:
     return os.path.join(CACHE_DIR, f"{hash_str}.wav")
 
 def rvc_convert(base_wav: bytes, voice: str, rvc_model_path: str) -> bytes:
+    global current_rvc_model
     converter = get_rvc_converter()
     if converter is None:
         return base_wav
