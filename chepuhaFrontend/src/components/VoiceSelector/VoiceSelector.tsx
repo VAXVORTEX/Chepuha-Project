@@ -12,7 +12,8 @@ export const AVAILABLE_VOICES: VoiceOption[] = [
     { id: 'optimus', name: 'Оптімус Прайм' },
     { id: 'mita', name: 'Мита (MiSide)' },
     { id: 'silverhand', name: 'Джонні Сільверхенд' },
-    { id: 'Zelenskyi', name: 'Зеленський' }
+    { id: 'Zelenskyi', name: 'Зеленський' },
+    { id: 'megatron', name: 'Мегатрон' }
 ];
 
 interface VoiceSelectorProps {

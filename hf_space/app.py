@@ -58,8 +58,8 @@ torch.set_num_threads(4)
 SAMPLE_RATE = 48000
 
 # ---------------------------------------------------------------------------
-# 1) Primary engine: Microsoft Edge neural voices (uk / ru / en)
-#    Correct native pronunciation for Ukrainian, Russian and English text.
+# Voice routing: the character (RVC model) decides the voice; the Edge neural
+# voice underneath is only a neutral phonetic base chosen per language segment.
 # ---------------------------------------------------------------------------
 EDGE_MALE = {
     'uk': 'uk-UA-OstapNeural',
@@ -381,7 +381,7 @@ def get_rvc_converter():
         return None
 
 def get_cache_path(text: str, voice: str) -> str:
-    hash_str = hashlib.md5(f"v2_{text}_{voice}".encode('utf-8')).hexdigest()
+    hash_str = hashlib.md5(f"v3_chars_{text}_{voice}".encode('utf-8')).hexdigest()
     return os.path.join(CACHE_DIR, f"{hash_str}.wav")
 
 def rvc_convert(base_wav: bytes, voice: str, rvc_model_path: str) -> bytes:
@@ -404,12 +404,18 @@ def rvc_convert(base_wav: bytes, voice: str, rvc_model_path: str) -> bytes:
                     current_rvc_model = rvc_model_path
                 else:
                     raise
-            pitch = 0
-            if voice in ("mita", "spongebob"):
-                pitch = 12
-            elif voice == "optimus":
-                pitch = -6
-            converter.set_params(f0method="rmvpe", f0up_key=pitch)
+            # Character pitch shifts (f0up_key) tuned per voice
+            pitch_map = {
+                "spongebob": 12,
+                "mita": 8,
+                "optimus": -6,
+                "megatron": -8,
+                "silverhand": -4,
+                "Zelenskyi": 0,
+            }
+            pitch = pitch_map.get(voice, 0)
+            # protect_ab helps keep fricatives/plosives clear in singing-style models
+            converter.set_params(f0method="rmvpe", f0up_key=pitch, index_rate=0.6, protect_ab=0.35)
             converter.infer_file(input_path=temp_in, output_path=temp_out)
         if not os.path.exists(temp_out) or os.path.getsize(temp_out) < 200:
             return base_wav
@@ -514,8 +520,8 @@ def tts_logic(text: str, voice: str):
     if base_wav is None:
         base_wav = silero_wav(text, voice, is_rvc)
 
-    # --- Optional: character voice conversion ---
-    if is_rvc and RVC_AVAILABLE:
+    # --- Character voice: RVC model on top of the neutral base (always for character voices) ---
+    if is_rvc:
         final_audio = rvc_convert(base_wav, voice, rvc_model_path)
     else:
         final_audio = base_wav
