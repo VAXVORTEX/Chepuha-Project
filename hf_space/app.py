@@ -287,9 +287,7 @@ def preprocess_text(text: str) -> str:
     for eng, cyr in en_to_cyr.items():
         text = text.replace(eng, cyr)
 
-    # Increase pause durations
     text = text.replace(',', ' - ')
-    text = text.replace('.', '... ')
 
     # 1. Process long vowels to avoid glitches and stretch the sound (e.g., аааа -> а-а-а)
     def stretch_vowels(match):
@@ -314,15 +312,16 @@ def preprocess_text(text: str) -> str:
         text = text.replace(digit, word)
 
     # Add longer pauses for punctuation
-    text = text.replace('.', ' ... ')
-    text = text.replace(',', ' - ')
-    text = text.replace('!', ' !!! ')
-    text = text.replace('?', ' ??? ')
+    text = re.sub(r'\s+', ' ', text)
 
-    # Remove characters that are not Cyrillic (including Ukrainian), or punctuation
-    text = re.sub(r'[^а-яА-ЯёЁіІїЇєЄґҐ\s.,!?+\-:*()"]', '', text)
+    # Remove characters that are not Cyrillic (including Ukrainian), keep only safe punctuation
+    text = re.sub(r"[^а-яА-ЯёЁіІїЇєЄґҐ'’ʼ\s.,!?]", ' ', text)
+    text = re.sub(r'\s+', ' ', text)
 
-    return text.strip()
+    out = text.strip()
+    if out and out[-1] not in '.!?':
+        out += '.'
+    return out
 
 def silero_wav(text: str, voice: str, is_rvc: bool) -> bytes:
     model = get_silero()
@@ -521,7 +520,7 @@ def tts_logic(text: str, voice: str):
         base_wav = mp3_list_to_wav(mp3_parts)
     except Exception as edge_e:
         global LAST_ERROR
-        LAST_ERROR = traceback.format_exc()[-1200:]
+        LAST_ERROR = ('edge: ' + repr(edge_e) + '\n') + traceback.format_exc()[-1200:]
         print(f"edge-tts failed ({segments}), falling back to Silero: {edge_e!r}")
 
     # --- Fallback: Silero UA with transliteration ---
