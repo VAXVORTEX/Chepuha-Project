@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState } from 'react';
 import { DICTIONARY, Language, TranslationKey } from '../config/i18n';
 interface LanguageContextType {
     language: Language;
@@ -7,13 +7,17 @@ interface LanguageContextType {
 }
 const LanguageContext = createContext<LanguageContextType | undefined>(undefined);
 export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-    const [language, setLanguageState] = useState<Language>('uk');
-    useEffect(() => {
-        const saved = localStorage.getItem('chepuha_lang') as Language;
-        if (saved && (saved === 'uk' || saved === 'en')) {
-            setLanguageState(saved);
+    // Read saved language SYNCHRONOUSLY on first render — reading it in useEffect
+    // caused a one-frame flip (default 'uk' -> saved 'en' or vice versa), which
+    // flashed English question keys before the Ukrainian ones settled.
+    const [language, setLanguageState] = useState<Language>(() => {
+        try {
+            const saved = localStorage.getItem('chepuha_lang') as Language;
+            return saved === 'en' ? 'en' : 'uk';
+        } catch {
+            return 'uk';
         }
-    }, []);
+    });
     const setLanguage = (lang: Language) => {
         setLanguageState(lang);
         localStorage.setItem('chepuha_lang', lang);

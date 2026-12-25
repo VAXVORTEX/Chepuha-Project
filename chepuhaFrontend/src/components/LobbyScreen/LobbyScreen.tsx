@@ -89,7 +89,7 @@ const LobbyScreen: React.FC<LobbyScreenProps> = ({
         <div className="lobby-actions">
           {isHost ? (
             <Button
-              label={isStartingGame ? String(t('LOADING' as any) || 'Запуск...').replace('...', '') : t('START_GAME')}
+              label={isStartingGame ? (String(t('LOADING' as any) || 'Завантаження...')) : t('START_GAME')}
               variant="primary"
               phase={phase}
               onClick={onStartGame}

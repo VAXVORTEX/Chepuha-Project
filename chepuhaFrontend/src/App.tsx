@@ -1191,6 +1191,9 @@ function App() {
       setAppState(prev => ({ ...prev, error: String(t('ERR_START' as any)) + err.message, isStartingGame: false }));
     } finally {
       isStartingGameRef.current = false;
+      // If we bailed out early (e.g. rounds failed to create) without starting,
+      // clear the loading state so the button doesn't spin forever.
+      setAppState(prev => (prev.didGameStart ? prev : { ...prev, isStartingGame: false }));
     }
   };
 
@@ -1534,15 +1537,14 @@ function App() {
                   heldSheetId = allStorySheets.find(s => s.playerId === targetPlayerId)?.sheetId;
                 }
                 const heldSheetObj = heldSheetId ? allStorySheets.find(s => s.sheetId === heldSheetId) : null;
-                // If it has a generated question, use it, else fallback to standard
+                // If it has a generated question, use it.
                 if (heldSheetObj && heldSheetObj.current_ai_question) {
                   return heldSheetObj.current_ai_question;
                 }
-                // Avoid a one-frame flash of the template fallback while the sheet question syncs.
-                if (!heldSheetObj && (allStorySheets || []).length > 0) {
-                  return language === 'en' ? 'Loading...' : 'Завантаження...';
-                }
-                return rawQuestion || String(t('LOADING' as any) || 'Завантаження...');
+                // NEVER fall back to the raw template question for custom_ai:
+                // that key renders through t() and flashes English for a frame
+                // before the sheet question syncs. Show loading in current language.
+                return language === 'en' ? 'Loading...' : 'Завантаження...';
               }
 
               if (rawQuestion?.startsWith('MATH_DYN_')) {
@@ -1601,8 +1603,15 @@ function App() {
         />
       )}
 
-      {/* Boys: visible only on game-flow screens — hidden (but mounted, so no entrance replay) on Main/History/Join. */}
-      <Boys visible={phase !== Phases.Main && phase !== Phases.History && phase !== Phases.Join} />
+      {/* Boys: visible on create-lobby, lobby, in-game and End story.
+          Hidden (but kept mounted — no entrance replay) on the main menu,
+          History list/story and Join. NOTE: in-game phase is also Main,
+          so distinguish by didGameStart. */}
+      <Boys visible={
+        phase !== Phases.History &&
+        phase !== Phases.Join &&
+        (didGameStart || isCreatingLobby || isLobby || phase === Phases.End)
+      } />
 
 
       { }

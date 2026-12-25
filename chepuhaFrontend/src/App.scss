@@ -572,7 +572,7 @@ body.translated-ltr, body.translated-rtl {
 }
 
 .waiting-host-text {
-  @include font-100;
+  @include font-pangolin(64);
   color: $gray-dark;
   text-transform: uppercase;
   line-height: 1;
@@ -1632,7 +1632,7 @@ body.translated-ltr, body.translated-rtl {
 
 
   .waiting-host-text {
-    @include font-100;
+    @include font-pangolin(64);
     color: #34373C;
     text-transform: uppercase;
     text-align: center;
