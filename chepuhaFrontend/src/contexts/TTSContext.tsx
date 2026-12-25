@@ -20,6 +20,14 @@ const TTSContext = createContext<TTSContextProps | undefined>(undefined);
 
 const CHUNK_MAX_LENGTH = 450;
 
+// Pick the closest browser voice language for a chunk: Russian (ы/э/ъ/ё or typical words), Ukrainian, or English.
+function detectSpeechLang(text: string): string {
+    const hasCyrillic = /[а-яА-ЯіІїЇєЄґҐ]/.test(text);
+    if (!hasCyrillic) return 'en-US';
+    if (/[ыэъёЫЭЪЁ]/.test(text) || /\b(что|это|как|его|она|они|нет|для|или|уже|был|была|было|очень|только|который|привет|пожалуйста|спасибо|меня|тебя|себя|ещё|еще|почему|потому|когда|чтобы|можно|надо|есть|тут|там)\b/i.test(text)) return 'ru-RU';
+    return 'uk-UA';
+}
+
 function splitTextIntoChunks(text: string): string[] {
     const sentences = text.match(/[^.!?]+[.!?]*/g) || [text];
     const chunks: string[] = [];
@@ -258,7 +266,7 @@ export const TTSProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                         if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
                             await new Promise<void>((resolve) => {
                                 const utter = new SpeechSynthesisUtterance(chunk);
-                                utter.lang = /[а-яА-ЯіІїЇєЄґҐ]/.test(chunk) ? 'uk-UA' : 'en-US';
+                                utter.lang = detectSpeechLang(chunk);
                                 utter.rate = 1.05;
                                 utter.onend = () => resolve();
                                 utter.onerror = () => resolve();

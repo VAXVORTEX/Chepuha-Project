@@ -296,88 +296,26 @@ Output format: STRICTLY a JSON object with keys "universe" and "questions" (arra
 
 const ttsCache = new Map<string, string>();
 
-// Local English-to-Cyrillic phonetic transliteration map
-const TRANSLITERATION_MAP: Record<string, string> = {
-    'th': 'з', 'sh': 'ш', 'ch': 'ч', 'ph': 'ф', 'wh': 'в',
-    'ck': 'к', 'gh': 'г', 'ng': 'нг', 'tion': 'шн', 'sion': 'жн',
-    'ight': 'айт', 'ough': 'оу', 'oo': 'у', 'ee': 'і',
-    'ea': 'і', 'ou': 'ау', 'ow': 'оу', 'ai': 'ей', 'ay': 'ей',
-    'oi': 'ой', 'oy': 'ой', 'au': 'о', 'aw': 'о',
-    // Soften English c before e/i/y (e.g. Lace -> лейс, not лаке)
-    'ce': 'с', 'ci': 'сі', 'cy': 'сі',
-    'a': 'а', 'b': 'б', 'c': 'к', 'd': 'д', 'e': 'е', 'f': 'ф',
-    'g': 'г', 'h': 'х', 'i': 'і', 'j': 'дж', 'k': 'к', 'l': 'л',
-    'm': 'м', 'n': 'н', 'o': 'о', 'p': 'п', 'q': 'к', 'r': 'р',
-    's': 'с', 't': 'т', 'u': 'у', 'v': 'в', 'w': 'в', 'x': 'кс',
-    'y': 'й', 'z': 'з'
-};
-
-function transliterateWord(word: string): string {
-    let result = '';
-    let i = 0;
-    const lower = word.toLowerCase();
-    while (i < lower.length) {
-        let matched = false;
-        // Try longest match first (4, 3, 2 chars)
-        for (let len = 4; len >= 1; len--) {
-            const substr = lower.substring(i, i + len);
-            if (TRANSLITERATION_MAP[substr]) {
-                result += TRANSLITERATION_MAP[substr];
-                i += len;
-                matched = true;
-                break;
-            }
-        }
-        if (!matched) {
-            result += lower[i];
-            i++;
-        }
-    }
-    return result;
-}
-
-function transliterateEnglishWords(text: string): string {
-    // Find sequences of Latin characters and transliterate them
-    return text.replace(/[A-Za-z]+/g, (match) => transliterateWord(match));
-}
-
 /**
- * Prepare and clean text specifically for the TTS engine.
- * Converts numbers to words, removes parenthesis alternatives like (-ла), 
- * and ensures perfect grammar for text-to-speech reading.
+ * Light cleanup before sending text to the TTS server.
+ * Punctuation and numbers are kept intact: the server picks a native neural voice
+ * for Ukrainian / Russian / English and reads them correctly.
+ * (The Silero fallback on the server does its own transliteration and pauses.)
  */
 export function prepareTextForTTS(
     rawText: string,
-    language: 'uk' | 'en' = 'uk'
+    _language: 'uk' | 'en' = 'uk'
 ): string {
     if (ttsCache.has(rawText)) {
         return ttsCache.get(rawText)!;
     }
 
-    // Normalize repeated dots first so "..." doesn't become " ...  ...  ... " stutter
-    let localText = rawText.replace(/\.{2,}/g, ' ... ');
-    localText = localText.replace(/(?<!\.)\.(?!\.)/g, ' ... ');
-    localText = localText.replace(/,/g, ' - ');
-    localText = localText.replace(/<[^>]*>?/gm, '');
-    
+    let localText = rawText.replace(/<[^>]*>?/gm, ' ');
     // Remove gender parenthesis e.g. "сказав(-ла)" -> "сказав"
     localText = localText.replace(/\(-[а-яА-Яa-zA-ZіІїЇєЄґҐ]+\)/g, '');
-    
-    // Add spaces between long sequences of numbers
-    localText = localText.replace(/(\d)(?=\d)/g, '$1 ');
+    localText = localText.replace(/\s+/g, ' ').trim();
 
-    // Replace Russian "ы" with "и" since Ukrainian TTS engines might choke on it
-    localText = localText.replace(/ы/g, 'и').replace(/Ы/g, 'И');
-
-    // Add slight pauses after single letters so they are pronounced distinctly
-    localText = localText.replace(/(^|\s)([а-яА-Яa-zA-ZіІїЇєЄґҐ])(\s|$)/g, '$1$2, $3');
-    localText = localText.replace(/(^|\s)([а-яА-Яa-zA-ZіІїЇєЄґҐ])(\s|$)/g, '$1$2, $3');
-
-    // Transliterate English words to Cyrillic phonetics for Ukrainian TTS
-    if (language === 'uk' && /[A-Za-z]/.test(localText)) {
-        localText = transliterateEnglishWords(localText);
-    }
-
+    if (ttsCache.size > 500) ttsCache.clear();
     ttsCache.set(rawText, localText);
     return localText;
 }

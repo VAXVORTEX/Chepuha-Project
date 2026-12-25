@@ -1,10 +1,16 @@
 import os
 import io
+import re
+import time
+import asyncio
+import hashlib
+import shutil
+import threading
+import traceback
+import subprocess
+import numpy as np
 import torch
 import soundfile as sf
-import traceback
-import sys
-import numpy as np
 from fastapi import FastAPI, Response, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -32,13 +38,11 @@ import scipy.io.wavfile as _wavfile
 _original_wavfile_write = _wavfile.write
 def _patched_wavfile_write(filename, rate, data):
     if isinstance(data, tuple):
-        # Try to extract numpy array from tuple
         for item in data:
             if isinstance(item, np.ndarray):
                 data = item
                 break
         if isinstance(data, tuple):
-            # Last resort: try second element
             if len(data) >= 2 and isinstance(data[1], np.ndarray):
                 data = data[1]
             elif len(data) >= 1 and isinstance(data[0], np.ndarray):
@@ -48,46 +52,109 @@ def _patched_wavfile_write(filename, rate, data):
     _original_wavfile_write(filename, rate, data)
 _wavfile.write = _patched_wavfile_write
 
-# Load Silero TTS
 device = torch.device('cpu')
 torch.set_num_threads(4)
+SAMPLE_RATE = 48000
 
-# Download silero
-model, _ = torch.hub.load(repo_or_dir='snakers4/silero-models',
-                          model='silero_tts',
-                          language='ua',
-                          speaker='v4_ua',
-                          trust_repo=True)
-model.to(device)
-sample_rate = 48000
+# ---------------------------------------------------------------------------
+# 1) Primary engine: Microsoft Edge neural voices (uk / ru / en)
+#    Correct native pronunciation for Ukrainian, Russian and English text.
+# ---------------------------------------------------------------------------
+EDGE_MALE = {
+    'uk': 'uk-UA-OstapNeural',
+    'ru': 'ru-RU-DmitryNeural',
+    'en': 'en-US-GuyNeural',
+}
+EDGE_FEMALE = {
+    'uk': 'uk-UA-PolinaNeural',
+    'ru': 'ru-RU-SvetlanaNeural',
+    'en': 'en-US-AriaNeural',
+}
+FEMALE_VOICES = {'mita'}
 
-import threading
-rvc_lock = threading.Lock()
-current_rvc_model = None
+_RU_WORDS = re.compile(
+    r'\b(что|это|как|его|она|они|нет|для|или|уже|был|была|было|очень|только|который|привет|пожалуйста|спасибо|меня|тебя|себя|ещё|еще|почему|потому|когда|чтобы|можно|надо|есть|тут|там)\b',
+    re.IGNORECASE,
+)
 
-rvc_converter = None
-RVC_AVAILABLE = True
-RVC_ERROR = ""
+def detect_lang(text: str) -> str:
+    cyr = len(re.findall(r'[а-яёА-ЯЁіїєґІЇЄҐ]', text))
+    lat = len(re.findall(r'[A-Za-z]', text))
+    if cyr == 0:
+        return 'en'
+    if lat > cyr * 1.5:
+        return 'en'
+    if re.search(r'[ыэъёЫЭЪЁ]', text) or _RU_WORDS.search(text):
+        return 'ru'
+    return 'uk'
 
-RVC_MODELS_DIR = "rvc_models"
-if not os.path.exists(RVC_MODELS_DIR):
-    os.makedirs(RVC_MODELS_DIR)
+async def _edge_stream(text: str, voice: str) -> bytes:
+    import edge_tts
+    data = bytearray()
+    communicate = edge_tts.Communicate(text, voice)
+    async for chunk in communicate.stream():
+        if chunk.get("type") == "audio":
+            data.extend(chunk["data"])
+    return bytes(data)
 
-@app.get("/")
-def read_root():
-    return {"status": "ok", "message": "Chepuha TTS Server running on Hugging Face Spaces"}
+async def _edge_stream_with_timeout(text: str, voice: str, timeout: float = 10.0) -> bytes:
+    return await asyncio.wait_for(_edge_stream(text, voice), timeout=timeout)
 
-@app.get("/debug")
-def debug_info():
-    import pkg_resources
-    installed_packages = [f"{dist.project_name}=={dist.version}" for dist in pkg_resources.working_set]
-    return {
-        "RVC_AVAILABLE": RVC_AVAILABLE,
-        "RVC_ERROR": RVC_ERROR,
-        "models_dir": RVC_MODELS_DIR,
-        "models_files": os.listdir(RVC_MODELS_DIR) if os.path.exists(RVC_MODELS_DIR) else [],
-        "packages": [p for p in installed_packages if 'rvc' in p.lower() or 'scipy' in p.lower()],
-    }
+def edge_synth_mp3(text: str, voice: str, attempts: int = 2) -> bytes:
+    last = ""
+    for i in range(attempts):
+        try:
+            mp3 = asyncio.run(_edge_stream_with_timeout(text, voice))
+            if mp3:
+                return mp3
+            last = "empty audio"
+        except Exception as e:
+            last = repr(e)
+        time.sleep(0.4 * (i + 1))
+    raise RuntimeError(f"edge-tts failed: {last}")
+
+def mp3_to_wav(mp3: bytes) -> bytes:
+    proc = subprocess.run(
+        ['ffmpeg', '-hide_banner', '-loglevel', 'error', '-f', 'mp3', '-i', 'pipe:0',
+         '-ar', str(SAMPLE_RATE), '-ac', '1', '-f', 'wav', 'pipe:1'],
+        input=mp3, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30
+    )
+    if proc.returncode != 0 or len(proc.stdout) < 200:
+        raise RuntimeError("ffmpeg mp3->wav failed: " + proc.stderr.decode('utf-8', 'ignore')[:200])
+    return proc.stdout
+
+# ---------------------------------------------------------------------------
+# 2) Fallback engine: Silero UA (lazy, never crashes the app at import time)
+# ---------------------------------------------------------------------------
+silero_model = None
+silero_error = ""
+silero_lock = threading.Lock()
+
+def get_silero():
+    global silero_model, silero_error
+    if silero_model is not None:
+        return silero_model
+    with silero_lock:
+        if silero_model is not None:
+            return silero_model
+        try:
+            # skip_validation avoids the anonymous api.github.com fork check that
+            # fails with rate-limit / KeyError('Authorization') on shared hosts.
+            model, _ = torch.hub.load(
+                repo_or_dir='snakers4/silero-models',
+                model='silero_tts',
+                language='ua',
+                speaker='v4_ua',
+                trust_repo=True,
+                skip_validation=True,
+            )
+            model.to(device)
+            silero_model = model
+            return model
+        except Exception:
+            silero_error = traceback.format_exc()
+            print(f"Silero load failed:\n{silero_error}")
+            return None
 
 def preprocess_text(text: str) -> str:
     # Map common English letters to Cyrillic so spam like "asasas" or "ssss" can be read
@@ -107,41 +174,26 @@ def preprocess_text(text: str) -> str:
     # Increase pause durations
     text = text.replace(',', ' - ')
     text = text.replace('.', '... ')
-    
-    import re
+
     # 1. Process long vowels to avoid glitches and stretch the sound (e.g., аааа -> а-а-а)
     def stretch_vowels(match):
         vowel = match.group(1)
-        # Cap at 4 to avoid overly long pauses
         return '-'.join([vowel] * min(len(match.group(0)), 4))
 
     text = re.sub(r'([аеєиіїоуюяАЕЄИІЇОУЮЯ])\1{2,}', stretch_vowels, text)
-    
-    # 2. Shrink repeating consonants to max 3 so it doesn't break TTS (e.g. сссссссс -> ссс)
+
+    # 2. Shrink repeating consonants to max 3 so it doesn't break TTS
     def shrink_consonants(match):
         cons = match.group(1)
         return cons * 3
-        
+
     text = re.sub(r'([бвгґджзйклмнпрстфхцчшщБВГҐДЖЗЙКЛМНПРСТФХЦЧШЩ])\1{2,}', shrink_consonants, text)
-    
-    # Transliterate basic Latin to Cyrillic so english spam works
-    latin_to_cyrillic = {
-        'a': 'а', 'b': 'б', 'c': 'ц', 'd': 'д', 'e': 'е', 'f': 'ф', 'g': 'г', 'h': 'х', 'i': 'і',
-        'j': 'дж', 'k': 'к', 'l': 'л', 'm': 'м', 'n': 'н', 'o': 'о', 'p': 'п', 'q': 'кв', 'r': 'р',
-        's': 'с', 't': 'т', 'u': 'у', 'v': 'в', 'w': 'в', 'x': 'кс', 'y': 'й', 'z': 'з',
-        'A': 'А', 'B': 'Б', 'C': 'Ц', 'D': 'Д', 'E': 'Е', 'F': 'Ф', 'G': 'Г', 'H': 'Х', 'I': 'І',
-        'J': 'Дж', 'K': 'К', 'L': 'Л', 'M': 'М', 'N': 'Н', 'O': 'О', 'P': 'П', 'Q': 'Кв', 'R': 'Р',
-        'S': 'С', 'T': 'Т', 'U': 'У', 'V': 'В', 'W': 'В', 'X': 'Кс', 'Y': 'Й', 'Z': 'З'
-    }
-    for lat, cyr in latin_to_cyrillic.items():
-        text = text.replace(lat, cyr)
 
     # Convert common numbers to words (Silero UA drops digits)
     num_to_word = {
-        '0': 'нуль ', '1': 'один ', '2': 'два ', '3': 'три ', '4': 'чотири ', 
-        '5': 'п\'ять ', '6': 'шість ', '7': 'сім ', '8': 'вісім ', '9': 'дев\'ять '
+        '0': 'нуль ', '1': 'один ', '2': 'два ', '3': 'три ', '4': 'чотири ',
+        '5': "п'ять ", '6': 'шість ', '7': 'сім ', '8': 'вісім ', '9': "дев'ять "
     }
-    # Simple replacement: 1 -> один (For complex numbers, Groq should have handled it, but this is a fallback for single digits)
     for digit, word in num_to_word.items():
         text = text.replace(digit, word)
 
@@ -153,11 +205,52 @@ def preprocess_text(text: str) -> str:
 
     # Remove characters that are not Cyrillic (including Ukrainian), or punctuation
     text = re.sub(r'[^а-яА-ЯёЁіІїЇєЄґҐ\s.,!?+\-:*()"]', '', text)
-    
+
     return text.strip()
 
+def silero_wav(text: str, voice: str, is_rvc: bool) -> bytes:
+    model = get_silero()
+    if model is None:
+        raise HTTPException(status_code=500, detail=f"TTS engines unavailable. Silero: {silero_error}")
+    cleaned = preprocess_text(text)
+    if not cleaned:
+        silence = np.zeros(SAMPLE_RATE, dtype=np.float32)
+        buffer = io.BytesIO()
+        sf.write(buffer, silence, SAMPLE_RATE, format='WAV')
+        return buffer.getvalue()
+    base_voice = 'mykyta'
+    if not is_rvc and voice in ('mykyta', 'tetiana'):
+        base_voice = voice
+    audio_tensor = model.apply_tts(
+        text=cleaned,
+        speaker=base_voice,
+        sample_rate=SAMPLE_RATE,
+        put_accent=True,
+        put_yo=True,
+    )
+    audio_data = audio_tensor.numpy()
+    buffer = io.BytesIO()
+    sf.write(buffer, audio_data, SAMPLE_RATE, format='WAV')
+    return buffer.getvalue()
+
+# ---------------------------------------------------------------------------
+# 3) Optional RVC character voice conversion on top of the base speech
+# ---------------------------------------------------------------------------
+rvc_lock = threading.Lock()
+current_rvc_model = None
+rvc_converter = None
+RVC_AVAILABLE = True
+RVC_ERROR = ""
+
+RVC_MODELS_DIR = "rvc_models"
+if not os.path.exists(RVC_MODELS_DIR):
+    os.makedirs(RVC_MODELS_DIR)
+
+CACHE_DIR = "audio_cache"
+if not os.path.exists(CACHE_DIR):
+    os.makedirs(CACHE_DIR)
+
 def get_rvc_converter():
-    """Lazy-initialize RVC converter"""
     global rvc_converter, RVC_AVAILABLE, RVC_ERROR
     if rvc_converter is not None:
         return rvc_converter
@@ -165,21 +258,90 @@ def get_rvc_converter():
         from rvc_python.infer import RVCInference
         rvc_converter = RVCInference(models_dir=RVC_MODELS_DIR)
         return rvc_converter
-    except Exception as e:
+    except Exception:
         RVC_ERROR = traceback.format_exc()
         RVC_AVAILABLE = False
         print(f"Failed to initialize RVCInference: {RVC_ERROR}")
         return None
 
-import hashlib
-
-CACHE_DIR = "audio_cache"
-if not os.path.exists(CACHE_DIR):
-    os.makedirs(CACHE_DIR)
-
-def get_cache_path(text, voice):
-    hash_str = hashlib.md5(f"{text}_{voice}".encode('utf-8')).hexdigest()
+def get_cache_path(text: str, voice: str) -> str:
+    hash_str = hashlib.md5(f"v2_{text}_{voice}".encode('utf-8')).hexdigest()
     return os.path.join(CACHE_DIR, f"{hash_str}.wav")
+
+def rvc_convert(base_wav: bytes, voice: str, rvc_model_path: str) -> bytes:
+    converter = get_rvc_converter()
+    if converter is None:
+        return base_wav
+    temp_in = f"temp_{voice}_in.wav"
+    temp_out = f"temp_{voice}_out.wav"
+    with open(temp_in, "wb") as f:
+        f.write(base_wav)
+    try:
+        with rvc_lock:
+            try:
+                if current_rvc_model != rvc_model_path:
+                    converter.load_model(rvc_model_path)
+                    current_rvc_model = rvc_model_path
+            except RuntimeError as e:
+                if "size mismatch" in str(e):
+                    converter.load_model(rvc_model_path, version="v1")
+                    current_rvc_model = rvc_model_path
+                else:
+                    raise
+            pitch = 0
+            if voice in ("mita", "spongebob"):
+                pitch = 12
+            elif voice == "optimus":
+                pitch = -6
+            converter.set_params(f0method="rmvpe", f0up_key=pitch)
+            converter.infer_file(input_path=temp_in, output_path=temp_out)
+        if not os.path.exists(temp_out) or os.path.getsize(temp_out) < 200:
+            return base_wav
+        with open(temp_out, "rb") as f:
+            return f.read()
+    except Exception as rvc_e:
+        print(f"RVC conversion failed, using base voice: {rvc_e}")
+        return base_wav
+    finally:
+        for p in (temp_in, temp_out):
+            try:
+                if os.path.exists(p):
+                    os.remove(p)
+            except OSError:
+                pass
+
+# ---------------------------------------------------------------------------
+# HTTP API
+# ---------------------------------------------------------------------------
+@app.get("/")
+def read_root():
+    return {"status": "ok", "message": "Chepuha TTS Server running on Hugging Face Spaces"}
+
+@app.get("/debug")
+def debug_info():
+    packages = []
+    try:
+        import pkg_resources
+        packages = [f"{d.project_name}=={d.version}" for d in pkg_resources.working_set
+                    if 'rvc' in d.project_name.lower() or 'edge' in d.project_name.lower() or 'scipy' in d.project_name.lower()]
+    except Exception:
+        pass
+    edge_ok = True
+    try:
+        import edge_tts  # noqa: F401
+    except Exception:
+        edge_ok = False
+    return {
+        "RVC_AVAILABLE": RVC_AVAILABLE,
+        "RVC_ERROR": RVC_ERROR,
+        "edge_tts": edge_ok,
+        "ffmpeg": shutil.which("ffmpeg") or "",
+        "silero_loaded": silero_model is not None,
+        "silero_error": silero_error[-400:],
+        "models_dir": RVC_MODELS_DIR,
+        "models_files": os.listdir(RVC_MODELS_DIR) if os.path.exists(RVC_MODELS_DIR) else [],
+        "packages": packages,
+    }
 
 from pydantic import BaseModel
 
@@ -196,124 +358,52 @@ def tts_get(text: str, voice: str = 'mykyta'):
     return tts_logic(text, voice)
 
 def tts_logic(text: str, voice: str):
-    if not text:
+    if not text or not text.strip():
         raise HTTPException(status_code=400, detail="Text is required")
-    
-    # Preprocess text
-    text = preprocess_text(text)
-    
+
+    text = re.sub(r'<[^>]*>', ' ', text)
+    text = text.replace('...', '…').strip()
     if len(text) > 800:
         text = text[:800]
-        last_punct = max(text.rfind('.'), text.rfind('!'), text.rfind('?'), text.rfind(' '))
+        last_punct = max(text.rfind('.'), text.rfind('!'), text.rfind('?'), text.rfind('…'), text.rfind(' '))
         if last_punct > 400:
             text = text[:last_punct]
-            
+    text = text.replace('…', ' ... ').strip()
+
     if not text:
-        # Return 1 second of silence
-        silence = np.zeros(24000, dtype=np.float32)
+        silence = np.zeros(SAMPLE_RATE, dtype=np.float32)
         buffer = io.BytesIO()
-        sf.write(buffer, silence, 24000, format='WAV')
-        buffer.seek(0)
-        return Response(content=buffer.read(), media_type="audio/wav")
+        sf.write(buffer, silence, SAMPLE_RATE, format='WAV')
+        return Response(content=buffer.getvalue(), media_type="audio/wav")
 
     cache_path = get_cache_path(text, voice)
     if os.path.exists(cache_path):
         with open(cache_path, "rb") as f:
             return Response(content=f.read(), media_type="audio/wav")
 
-    # Check if voice is an RVC model
     rvc_model_path = os.path.join(RVC_MODELS_DIR, f"{voice}.pth")
     is_rvc = os.path.exists(rvc_model_path)
 
-    # Base voice for generation
-    base_voice = 'mykyta' if is_rvc else voice
-
+    # --- Base speech: Edge neural voice in the detected language ---
+    lang = detect_lang(text)
+    edge_voice = (EDGE_FEMALE if voice in FEMALE_VOICES else EDGE_MALE)[lang]
+    base_wav = None
     try:
-        # Generate base audio
-        audio_tensor = model.apply_tts(text=text,
-                                    speaker=base_voice,
-                                    sample_rate=sample_rate,
-                                    put_accent=True,
-                                    put_yo=True)
-        
-        audio_data = audio_tensor.numpy()
+        mp3 = edge_synth_mp3(text, edge_voice)
+        base_wav = mp3_to_wav(mp3)
+    except Exception as edge_e:
+        print(f"edge-tts failed ({edge_voice}), falling back to Silero: {edge_e}")
 
-        if is_rvc and RVC_AVAILABLE:
-            converter = get_rvc_converter()
-            if converter is None:
-                # Fallback to plain Silero
-                buffer = io.BytesIO()
-                sf.write(buffer, audio_data, sample_rate, format='WAV')
-                buffer.seek(0)
-                final_audio = buffer.read()
-                with open(cache_path, "wb") as f:
-                    f.write(final_audio)
-                return Response(content=final_audio, media_type="audio/wav")
+    # --- Fallback: Silero UA with transliteration ---
+    if base_wav is None:
+        base_wav = silero_wav(text, voice, is_rvc)
 
-            # Save temp file
-            temp_in = f"temp_{voice}_in.wav"
-            temp_out = f"temp_{voice}_out.wav"
-            sf.write(temp_in, audio_data, sample_rate)
+    # --- Optional: character voice conversion ---
+    if is_rvc and RVC_AVAILABLE:
+        final_audio = rvc_convert(base_wav, voice, rvc_model_path)
+    else:
+        final_audio = base_wav
 
-            # Convert with RVC
-            global current_rvc_model
-            with rvc_lock:
-                try:
-                    try:
-                        if current_rvc_model != rvc_model_path:
-                            converter.load_model(rvc_model_path)
-                            current_rvc_model = rvc_model_path
-                    except RuntimeError as e:
-                        if "size mismatch" in str(e):
-                            converter.load_model(rvc_model_path, version="v1")
-                            current_rvc_model = rvc_model_path
-                        else:
-                            raise e
-                    
-                    pitch = 0
-                    if voice == "mita" or voice == "spongebob":
-                        pitch = 12
-                    elif voice == "optimus":
-                        pitch = -6
-                        
-                    converter.set_params(f0method="rmvpe", f0up_key=pitch)
-                    converter.infer_file(
-                        input_path=temp_in,
-                        output_path=temp_out
-                    )
-                except Exception as rvc_e:
-                    print(f"RVC Conversion failed: {rvc_e}")
-                    # Fallback to base voice if RVC crashes
-                    import shutil
-                    shutil.copy2(temp_in, temp_out)
-
-            # Read back
-            with open(temp_out, "rb") as f:
-                final_audio = f.read()
-            
-            with open(cache_path, "wb") as f:
-                f.write(final_audio)
-            
-            # Clean up
-            if os.path.exists(temp_in):
-                os.remove(temp_in)
-            if os.path.exists(temp_out):
-                os.remove(temp_out)
-
-            return Response(content=final_audio, media_type="audio/wav")
-
-        else:
-            # Just return Silero audio
-            buffer = io.BytesIO()
-            sf.write(buffer, audio_data, sample_rate, format='WAV')
-            buffer.seek(0)
-            final_audio = buffer.read()
-            with open(cache_path, "wb") as f:
-                f.write(final_audio)
-            return Response(content=final_audio, media_type="audio/wav")
-
-    except Exception as e:
-        error_msg = traceback.format_exc()
-        print(f"Error during TTS:\n{error_msg}")
-        raise HTTPException(status_code=500, detail=error_msg)
-
+    with open(cache_path, "wb") as f:
+        f.write(final_audio)
+    return Response(content=final_audio, media_type="audio/wav")

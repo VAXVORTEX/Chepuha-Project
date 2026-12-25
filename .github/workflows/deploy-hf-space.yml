@@ -1,0 +1,31 @@
+name: Deploy HF TTS Space
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'hf_space/**'
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Upload hf_space to Hugging Face Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          if [ -z "$HF_TOKEN" ]; then
+            echo "HF_TOKEN secret is not set; skipping Space deploy."
+            exit 0
+          fi
+          pip install -q "huggingface_hub[cli]"
+          hf upload kikk22320/chepuha-tts hf_space . --repo-type space \
+            --exclude "upload_space.py" --exclude "__pycache__/*" \
+            --commit-message "Deploy from GitHub Actions"

@@ -21,3 +21,10 @@ Desktop.ini
 *.njsproj
 *.sln
 *.sw?
+
+# Python / HF Space
+__pycache__/
+*.pyc
+
+# Local Graphify graph
+graphify-out/

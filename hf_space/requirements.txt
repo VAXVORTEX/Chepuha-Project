@@ -3,7 +3,8 @@ uvicorn
 torch
 torchaudio
 soundfile
+edge-tts
 rvc-python==0.1.5
-# force rebuild 4
+# force rebuild 5
 omegaconf
 huggingface-hub
