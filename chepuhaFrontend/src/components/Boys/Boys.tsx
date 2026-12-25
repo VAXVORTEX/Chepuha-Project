@@ -8,7 +8,7 @@ type BoyId = 'yellow' | 'red';
  * The two background boys. They only APPEAR (slide-in) when the component
  * mounts — returning to a screen that mounts Boys again replays the
  * entrance, which is expected. There is NO idle floating/bobbing.
- * Clicking a boy makes ONLY that boy jump (hop sideways) and toggles
+ * Clicking a boy makes ONLY that boy do the logo-pop pulse and toggles
  * the secret music on/off, every click — exactly like the logo boys
  * on the main screen (whose jump is the logo pop).
  */
@@ -22,7 +22,7 @@ const Boys: React.FC<{ visible?: boolean }> = ({ visible = true }) => {
     playSecretMusic();
     setJumping(id);
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setJumping(null), 450);
+    timer.current = setTimeout(() => setJumping(null), 320);
   }, []);
 
   return (

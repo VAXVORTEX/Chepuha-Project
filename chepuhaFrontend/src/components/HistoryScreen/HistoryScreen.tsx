@@ -14,6 +14,7 @@ interface HistoryScreenProps {
 const HistoryScreen: React.FC<HistoryScreenProps> = ({ games, onSelectGame, onHome }) => {
     const { t } = useLanguage();
     return (
+      <>
         <div className={classNames(styles.wrapper, styles.historyPhase, "history-view")}>
             <div className={styles.container}>
                 <div className={styles.box}>
@@ -36,19 +37,19 @@ const HistoryScreen: React.FC<HistoryScreenProps> = ({ games, onSelectGame, onHo
                             ))
                         )}
                     </div>
-                    <div className={styles.actions}>
-                        <button
-                            className={styles.GoBackButton}
-                            onClick={onHome}
-                            aria-label={String(t('BACK_TO_MENU' as any) || 'Назад')}
-                            title={String(t('BACK_TO_MENU' as any) || 'Назад')}
-                        >
-                            <img src={iconHome} alt="" className={styles.homeImg} />
-                        </button>
-                    </div>
                 </div>
             </div>
         </div>
+
+        <button
+            className={styles.GoBackButton}
+            onClick={onHome}
+            aria-label={String(t('BACK_TO_MENU' as any) || 'Назад')}
+            title={String(t('BACK_TO_MENU' as any) || 'Назад')}
+        >
+            <img src={iconHome} alt="" className={styles.homeImg} />
+        </button>
+      </>
     );
 };
 
