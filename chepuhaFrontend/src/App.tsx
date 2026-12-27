@@ -737,7 +737,7 @@ function App() {
       // never replay after the first mount.
       setTimeout(() => {
         view.classList.remove('screen-out');
-        // Restart the enter animation for the incoming main menu.
+        setShowCustomPrompt(false);        // Restart the enter animation for the incoming main menu.
         view.classList.remove('screen-in');
         void (view as HTMLElement).offsetWidth;
         view.classList.add('screen-in');
@@ -767,7 +767,7 @@ function App() {
           playerColor: "",
         }));
         localStorage.removeItem(STATE_STORAGE_KEY);
-      }, 300);
+      }, 470);
       return;
     }
     setShowCustomPrompt(false);

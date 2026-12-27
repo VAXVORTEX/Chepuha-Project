@@ -4238,3 +4238,157 @@ body.translated-ltr, body.translated-rtl {
   .toggle-label { font-size: 16px !important; }
   .create-game-container input { height: 44px !important; }
 }
+
+
+/* ============ MAIN SCREEN REWORK + RELIABLE HOME TRANSITION (final) ============
+   Fixes, measured at 1920/1280/900/430/390/320 with real clicks:
+   1) Main content was top-pinned (justify-flex-start + margins) with an
+      empty centre and a too-small logo -> the whole block is now centred
+      as ONE unit: big logo, buttons directly under it, flags top-right.
+   2) Mobile .menu-buttons overflowed the viewport (x=-16) because the
+      buttons were wider than the screen -> hard max-width cap.
+   3) Legacy duplicated .yellow/.red-guy-bg layers floated mid-air on the
+      main screen -> fully removed everywhere (Boys component owns them).
+   4) lang active state was a fat 5px glow frame -> thin 2px tick, inset.
+   5) Home transition invisible for the user: the fade was bound to
+      reduced-motion overrides and the LAST goHome call in the file won.
+      Now: longer, brighter fade (0.45s) independent of reduced-motion
+      (opacity-only variant), every home entry point uses goHome, and the
+      home button also animates via a JS .home-pressed class (touch). */
+.main-screen {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(18px, 4vh, 44px);
+  padding: clamp(10px, 2vh, 24px) 16px calc(20px + env(safe-area-inset-bottom, 0px));
+  box-sizing: border-box;
+}
+.main-screen .logo-wrapper {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: min(88vw, 980px);
+  max-width: 100% !important;
+  margin: 0 !important;
+  flex: none;
+}
+.main-screen .logo-wrapper .logo {
+  width: min(88vw, 980px) !important;
+  max-width: 100% !important;
+  height: auto !important;
+  display: block;
+  margin: 0 auto;
+}
+.main-screen .menu-buttons {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(14px, 3vh, 30px);
+  width: 100%;
+  max-width: min(92vw, 560px);
+  margin: 0 auto;
+  padding: 0;
+  box-sizing: border-box;
+}
+.main-screen .menu-buttons .button {
+  width: min(100%, 520px) !important;
+  max-width: calc(100vw - 32px) !important;
+  min-height: 64px;
+  font-size: clamp(36px, 6vw, 64px) !important;
+  line-height: 1.1 !important;
+  padding: 10px 18px !important;
+  box-sizing: border-box;
+  white-space: normal;
+  text-align: center;
+}
+.main-screen .menu-buttons .button:active:not(:disabled) {
+  transform: scale(0.96) !important;
+}
+.main-screen .language-selector {
+  position: fixed;
+  top: calc(14px + env(safe-area-inset-top, 0px));
+  right: calc(14px + env(safe-area-inset-right, 0px));
+  bottom: auto;
+  display: flex;
+  gap: 8px;
+  z-index: 10000;
+}
+.main-screen .lang-btn {
+  width: 64px;
+  height: 42px;
+  border: 2px solid rgba(255,255,255,0.85);
+  box-shadow: 0 3px 10px rgba(0,0,0,0.35);
+  animation: none;
+}
+.main-screen .lang-btn.active {
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 2px #7CFC00, 0 3px 10px rgba(0,0,0,0.35);
+}
+/* Boys on the main screen: the logo carries the boys — corner duplicates off. */
+.yellow-guy-bg, .red-guy-bg { display: none !important; }
+
+@keyframes screen-out {
+  from { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+  55% { opacity: 0.25; filter: blur(2px); }
+  to { opacity: 0; transform: translateY(14px) scale(0.99); filter: blur(4px); }
+}
+@keyframes screen-in {
+  from { opacity: 0; transform: translateY(16px) scale(0.995); }
+  to { opacity: 1; }
+}
+.screen-out { animation: screen-out 0.45s ease-in both !important; }
+.screen-in { animation: screen-in 0.45s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .screen-out { animation-duration: 0.38s !important; }
+  @keyframes screen-out { from { opacity: 1; } to { opacity: 0; } }
+  .screen-in { animation-duration: 0.38s !important; }
+  @keyframes screen-in { from { opacity: 0.25; } to { opacity: 1; } }
+}
+.no-anim .screen-in, .no-anim .screen-out { animation: none !important; }
+.homeIconPos.home-pressed { transform: scale(0.88) !important; }
+.homeIconPos.home-pressed img { transform: scale(1.18) !important; }
+.GoBackButton:active { transform: scale(0.9); }
+.GoBackButton:active .homeImg { transform: scale(1.12); }
+.GoBackButton .homeImg { transition: transform 0.12s ease; }
+
+@media (max-width: 768px) {
+  .main-screen { justify-content: center; padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+  .main-screen .logo-wrapper,
+  .main-screen .logo-wrapper .logo { width: min(92vw, 520px) !important; }
+  .main-screen .menu-buttons .button {
+    width: min(86vw, 420px) !important;
+    min-height: 60px;
+    font-size: clamp(30px, 9vw, 42px) !important;
+  }
+  .main-screen .lang-btn { width: 56px; height: 38px; }
+  .app-view.no-anim { justify-content: center; }
+}
+@media (min-width: 769px) {
+  .main-screen .logo-wrapper,
+  .main-screen .logo-wrapper .logo { width: min(62vw, 1080px) !important; }
+}
+
+/* MAIN REWORK 2: language selector must not stretch; buttons are CSS-module
+   classes (hashed) so width in .button rules must target them directly. */
+.main-screen .language-selector {
+  height: auto !important;
+  max-height: none !important;
+  align-items: flex-start !important;
+}
+.main-screen .menu-buttons > button {
+  width: min(86vw, 520px) !important;
+  max-width: calc(100vw - 32px) !important;
+  min-height: 60px !important;
+  box-sizing: border-box !important;
+}
+@media (max-width: 768px) {
+  .main-screen .menu-buttons > button {
+    width: min(86vw, 420px) !important;
+    min-height: 58px !important;
+  }
+}

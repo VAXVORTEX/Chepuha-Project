@@ -9,6 +9,22 @@
   <link href="https://fonts.googleapis.com/css2?family=Abel&family=Acme&family=Pangolin&display=swap" rel="stylesheet">
   <link rel="preload" as="image" href="/src/assets/images/gameBackground.jpg" media="(min-width: 769px)">
   <title>Chepuha</title>
+  <!-- chepuha-boot-guard: if the cached bundle/chunk fails to boot
+       (stale index after a deploy in some embedded browsers), the root
+       stays empty -> clear stale caches/state and reload ONCE. -->
+  <script>
+    (function(){var KEY='chepuha-boot-guard';try{
+      setTimeout(function(){
+        var r=document.getElementById('root');
+        if(r && r.children.length===0 && !sessionStorage.getItem(KEY)){
+          sessionStorage.setItem(KEY,'1');
+          try{localStorage.removeItem('chepuhaActiveGameState');}catch(e){}
+          if('caches' in window){caches.keys().then(function(ks){ks.forEach(function(k){caches.delete(k);});}).catch(function(){});}
+          location.reload();
+        }
+      },6000);
+    }catch(e){}})();
+  </script>
 </head>
 
 <body>

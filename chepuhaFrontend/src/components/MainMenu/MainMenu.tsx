@@ -36,7 +36,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
   flagEn,
 }) => {
   return (
-    <>
+    <div className="main-screen">
       <div className="logo-wrapper">
         <img
           src={language === 'en' ? logoImageEng : logoImage}
@@ -70,18 +70,22 @@ const MainMenu: React.FC<MainMenuProps> = ({
       <div className="language-selector">
         <button
           className={`lang-btn ${language === 'uk' ? 'active' : ''}`}
+          aria-pressed={language === 'uk'}
+          aria-pressed={language === 'uk'}
           onClick={() => setLanguage('uk')}
         >
           <img src={flagUk} alt="UK" />
         </button>
         <button
           className={`lang-btn ${language === 'en' ? 'active' : ''}`}
+          aria-pressed={language === 'en'}
+          aria-pressed={language === 'en'}
           onClick={() => setLanguage('en')}
         >
           <img src={flagEn} alt="EN" />
         </button>
       </div>
-    </>
+    </div>
   );
 };
 
