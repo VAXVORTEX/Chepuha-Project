@@ -57,7 +57,9 @@ const LobbyScreen: React.FC<LobbyScreenProps> = ({
     }
   }, [isStartingGame]);
   const handleStart = () => {
-    if (clicked || isStartingGame) return;
+    // No early return before starting: clicked is set synchronously here,
+    // and a guard that reads it (or the disabled Button) can swallow the
+    // very first click. Always fire the start; parent guards duplicates.
     setClicked(true);
     onStartGame();
   };
