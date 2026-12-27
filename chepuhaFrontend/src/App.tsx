@@ -1174,7 +1174,12 @@ function App() {
         gameTemplate = { ...gameTemplate, questions: generatedQuestions, questionTypes: generatedQuestions };
       }
       
-      const sheetsToCreate = players.map(p => ({
+      // players from polling can lag a beat behind the freshly created
+      // host row; always include at least the local player.
+      const startPlayers = (players && players.length > 0)
+        ? players
+        : (playerId ? [{ id: playerId } as any] : players);
+      const sheetsToCreate = startPlayers.map(p => ({
         game_session_id: sessionId,
         player_id: p.id,
         storysheets_status: 'in_progress' as StorySheetStatus,
@@ -1277,7 +1282,7 @@ function App() {
         updatePlayersBySession(sessionId, { players_status: 'playing' }),
         updateGameSession(sessionId, {
           session_status: 'active',
-          max_players: players.length
+          max_players: startPlayers.length
         })
       ]);
 
@@ -1293,8 +1298,8 @@ function App() {
         answeredRoundId: null,
         roundStartedAt: ts,
         userAnswers: [],
-        totalCount: players.length,
-        playerCount: players.length,
+        totalCount: startPlayers.length,
+        playerCount: startPlayers.length,
       }));
     } catch (err: any) {
       // Surface the failure IN the overlay area (visible error text on the

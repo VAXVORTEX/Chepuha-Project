@@ -114,7 +114,7 @@ const LobbyScreen: React.FC<LobbyScreenProps> = ({
               variant="primary"
               phase={phase}
               onClick={handleStart}
-              disabled={players.length < 1 || showLoading}
+              disabled={showLoading}
               loading={showLoading}
             />
           ) : (
