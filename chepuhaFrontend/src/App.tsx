@@ -1066,10 +1066,13 @@ function App() {
   const doGameStart = async () => {
     if (!sessionId || isStartingGameRef.current) return;
     isStartingGameRef.current = true;
+    // Flush the loading overlay to the screen BEFORE any await/network:
+    // double rAF guarantees the browser paints it, so the very first click
+    // is visibly accepted even if generation/API then takes seconds.
     setAppState(prev => ({ ...prev, isStartingGame: true, error: "" }));
-    
-    // Allow browser to paint "Завантаження..." immediately on first click
-    await new Promise(resolve => setTimeout(resolve, 20));
+    await new Promise<void>(resolve =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+    );
     
     try {
       let gameTemplate = activeTemplate;
@@ -1117,28 +1120,35 @@ function App() {
       const ts = new Date().toISOString();
       const targetGameLength = gameLength;
 
+      // One retry per leg: a single dropped Supabase request used to abort
+      // the whole start and force the user to click "Почати гру" again.
+      const withRetry = async <T,>(fn: () => Promise<T>): Promise<T> => {
+        try { return await fn(); }
+        catch (e) { await new Promise(r => setTimeout(r, 700)); return fn(); }
+      };
       const [, createdSheets, roundResult] = await Promise.all([
-        updateGameSession(sessionId, { template: packed }),
-        createStorySheetsBatch(sheetsToCreate),
+        withRetry(() => updateGameSession(sessionId, { template: packed })),
+        withRetry(() => createStorySheetsBatch(sheetsToCreate)),
         storyMode
           ? Promise.all(
               Array.from({ length: targetGameLength }, (_, i) =>
-                safeApiCall(createRound, {
+                withRetry(() => safeApiCall(createRound, {
                   session_id: sessionId,
                   round_number: i + 1,
                   question_type: (gameTemplate.id === 'custom_ai' ? TEMPLATES.classic.questionTypes : gameTemplate.questionTypes)[(GAME_LENGTH_INDICES[targetGameLength] || GAME_LENGTH_INDICES[12])[i] ?? i] as QuestionType,
                   rounds_status: 'active',
                   started_at: ts,
                 })
+                )
               )
             )
-          : safeApiCall(createRound, {
+          : withRetry(() => safeApiCall(createRound, {
               session_id: sessionId,
               round_number: 1,
               question_type: (gameTemplate.id === 'custom_ai' ? TEMPLATES.classic.questionTypes : gameTemplate.questionTypes)[GAME_LENGTH_INDICES[targetGameLength]?.[0] ?? 0] as QuestionType,
               rounds_status: 'active',
               started_at: ts,
-            })
+            }))
       ]);
 
       const newSheets = createdSheets.map((s: any) => ({
@@ -1156,11 +1166,29 @@ function App() {
       let firstRoundId = "";
       if (storyMode) {
         const createdRounds = roundResult as any[];
-        if (!createdRounds || createdRounds.some(r => !r)) return;
-        firstRoundId = createdRounds[0].id;
+        // Partial round creation must NOT silently abort the start (that was
+        // the "click again" bug): retry the missing rounds once, then fail loud.
+        if (!createdRounds || createdRounds.some(r => !r)) {
+          const healed: any[] = [];
+          for (let i = 0; i < targetGameLength; i++) {
+            const existing = createdRounds?.[i];
+            if (existing) { healed[i] = existing; continue; }
+            healed[i] = await withRetry(() => safeApiCall(createRound, {
+              session_id: sessionId,
+              round_number: i + 1,
+              question_type: (gameTemplate.id === 'custom_ai' ? TEMPLATES.classic.questionTypes : gameTemplate.questionTypes)[(GAME_LENGTH_INDICES[targetGameLength] || GAME_LENGTH_INDICES[12])[i] ?? i] as QuestionType,
+              rounds_status: 'active',
+              started_at: ts,
+            }));
+          }
+          if (healed.some(r => !r)) throw new Error('rounds incomplete');
+          firstRoundId = healed[0].id;
+        } else {
+          firstRoundId = createdRounds[0].id;
+        }
       } else {
         const firstRound = roundResult as any;
-        if (!firstRound) return;
+        if (!firstRound) throw new Error('first round missing');
         firstRoundId = firstRound.id;
       }
 
@@ -1188,7 +1216,10 @@ function App() {
         playerCount: players.length,
       }));
     } catch (err: any) {
-      setAppState(prev => ({ ...prev, error: String(t('ERR_START' as any)) + err.message, isStartingGame: false }));
+      // Surface the failure IN the overlay area (visible error text on the
+      // lobby) instead of silently re-enabling the button — the user always
+      // knows whether the start failed and what to press once more.
+      setAppState(prev => ({ ...prev, error: String(t('ERR_START' as any) || 'Помилка запуску: ') + (err?.message || err), isStartingGame: false }));
     } finally {
       isStartingGameRef.current = false;
       // If we bailed out early (e.g. rounds failed to create) without starting,
@@ -1650,7 +1681,7 @@ function App() {
               <span className="starting-dots"><span>.</span><span>.</span><span>.</span></span>
             </div>
             <div className="starting-sub">
-              {language === 'en' ? 'Creating questions and rounds…' : 'Створюємо питання та раунди…'}
+              {language === 'en' ? 'Creating questions and rounds… (one click is enough)' : 'Створюємо питання та раунди… (одного натискання достатньо)'}
             </div>
           </div>
         </div>
