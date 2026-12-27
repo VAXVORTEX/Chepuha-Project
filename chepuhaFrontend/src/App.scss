@@ -4500,3 +4500,91 @@ body.translated-ltr, body.translated-rtl {
   .app-view:has(.create-game-container) .boy-yellow,
   .app-view:has(.create-game-container) .boy-red { display: none !important; }
 }
+
+
+/* ============ SQUARE BROWSER + GENTLE TRANSITION + BIG CONTROLS ============
+   User round 3:
+   - Embedded (square-ish) browser viewport: content was top-pinned and
+     looked lost. Centre the main block again (justify-content:center),
+     logo a touch smaller than the wide-desktop size so it fits square.
+   - Home transition: 0.45s + blur read as a slow flash. Now a short soft
+     0.3s fade to ~25% opacity and back (no blur, no white flash),
+     opacity-only 0.26s for reduced-motion.
+   - Lang active ring lighter green (#2e9e3f) — between the old lime and
+     the too-dark one. Flags ~2x bigger on desktop, larger on phone too.
+   - Menu buttons ~1.5x: wider + taller + bigger font (desktop mainly;
+     phone keeps comfortable sizes). */
+.main-screen { justify-content: center !important; padding-top: 0 !important; }
+.main-screen .logo-wrapper .logo { width: min(58vw, 1040px) !important; }
+.main-screen .menu-buttons { max-width: min(96vw, 760px) !important; }
+.main-screen .menu-buttons > button {
+  width: min(94vw, 720px) !important;
+  min-height: 92px !important;
+  font-size: clamp(48px, 7vw, 92px) !important;
+  padding: 14px 28px !important;
+}
+.main-screen .lang-btn { width: 132px !important; height: 88px !important; }
+.main-screen .lang-btn.active { box-shadow: 0 0 0 4px #2e9e3f, 0 3px 8px rgba(0,0,0,0.35) !important; }
+@keyframes screen-out {
+  from { opacity: 1; }
+  55% { opacity: 0.35; }
+  to { opacity: 0.25; }
+}
+@keyframes screen-in {
+  from { opacity: 0.25; }
+  to { opacity: 1; }
+}
+.screen-out { animation: screen-out 0.3s ease-in both !important; }
+.screen-in { animation: screen-in 0.3s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .screen-out { animation-duration: 0.26s !important; }
+  .screen-in { animation-duration: 0.26s !important; }
+  @keyframes screen-out { from { opacity: 1; } to { opacity: 0.3; } }
+  @keyframes screen-in { from { opacity: 0.3; } to { opacity: 1; } }
+}
+@media (max-width: 768px) {
+  .main-screen .logo-wrapper .logo { width: min(90vw, 520px) !important; }
+  .main-screen .menu-buttons > button {
+    width: min(88vw, 480px) !important;
+    min-height: 68px !important;
+    font-size: clamp(36px, 10vw, 52px) !important;
+    padding: 12px 20px !important;
+  }
+  .main-screen .lang-btn { width: 96px !important; height: 64px !important; }
+  .main-screen .lang-btn.active { box-shadow: 0 0 0 4px #2e9e3f, 0 3px 8px rgba(0,0,0,0.35) !important; }
+}
+@media (min-aspect-ratio: 4/5) and (max-aspect-ratio: 5/4) and (min-width: 769px) {
+  /* Square-ish embedded window: keep the centred block compact. */
+  .main-screen .logo-wrapper .logo { width: min(56vw, 560px) !important; }
+  .main-screen .menu-buttons > button { min-height: 64px !important; font-size: clamp(34px, 6vw, 52px) !important; }
+  .main-screen .lang-btn { width: 104px !important; height: 68px !important; }
+}
+
+
+/* LOGO NATIVE RESOLUTION: the PNGs are 640x291 (uk) / 560x250 (en); showing
+   them at 700-1180px upscaled them blurry (worse on the smaller EN file).
+   Cap the rendered width at native size — crisp everywhere. */
+.main-screen .logo-wrapper .logo { width: min(58vw, 640px) !important; }
+@media (min-width: 769px) {
+  .main-screen .logo-wrapper .logo { width: min(58vw, 640px) !important; }
+}
+@media (max-aspect-ratio: 4/5) and (max-width: 768px) {
+  .main-screen .logo-wrapper .logo { width: min(90vw, 560px) !important; }
+}
+
+
+/* SQUARE WINDOW SIZE FIX: at 769-1100px wide the app-view is scaled
+   x0.55, so CSS-px sizes render ~half on screen — the centred main block
+   looked miniature in the user's square embedded browser. Sizes below are
+   in CSS px BEFORE that scale: logo ~1000px CSS ~= 550px on screen
+   (within the 560-640px native PNGs), buttons/flags roughly 2x screen. */
+@media (min-width: 769px) and (max-width: 1280px) {
+  .main-screen .logo-wrapper .logo { width: min(118vw, 1000px) !important; }
+  .main-screen .menu-buttons > button {
+    width: min(96vw, 900px) !important;
+    min-height: 118px !important;
+    font-size: clamp(68px, 11vw, 132px) !important;
+    padding: 18px 36px !important;
+  }
+  .main-screen .lang-btn { width: 196px !important; height: 128px !important; }
+}

@@ -767,7 +767,7 @@ function App() {
           playerColor: "",
         }));
         localStorage.removeItem(STATE_STORAGE_KEY);
-      }, 470);
+      }, 320);
       return;
     }
     setShowCustomPrompt(false);
@@ -1125,9 +1125,7 @@ function App() {
     const isAiStart = selectedTemplate === 'custom_ai';
     if (isAiStart) {
       setAppState(prev => ({ ...prev, isStartingGame: true, error: "" }));
-      await new Promise<void>(resolve =>
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
-      );
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
     }
     
     try {
@@ -1278,9 +1276,10 @@ function App() {
       setAppState(prev => ({ ...prev, error: String(t('ERR_START' as any) || 'Помилка запуску: ') + (err?.message || err), isStartingGame: false }));
     } finally {
       isStartingGameRef.current = false;
-      // If we bailed out early (e.g. rounds failed to create) without starting,
-      // clear the loading state so the button doesn't spin forever.
-      setAppState(prev => (prev.didGameStart ? prev : { ...prev, isStartingGame: false }));
+      // Always clear the loading flag (success = lobby unmounts anyway;
+      // failure must re-enable the button) — a stuck flag used to leave the
+      // overlay/button on "Loading" after the game had already started.
+      setAppState(prev => ({ ...prev, isStartingGame: false }));
     }
   };
 
@@ -1742,22 +1741,8 @@ function App() {
         <HomeIcon onClick={goHome} className="homeIconPos" />
       )}
 
-      {/* Explicit loading overlay while the game starts: the lobby button
-          alone was easy to miss ("I click and nothing happens for ages"). */}
-      {appState.isStartingGame && selectedTemplate === 'custom_ai' && (
-        <div className="starting-overlay" role="status" aria-live="polite">
-          <div className="starting-card">
-            <div className="starting-spinner" aria-hidden="true" />
-            <div className="starting-text">
-              {language === 'en' ? 'Loading...' : 'Завантаження...'}
-              <span className="starting-dots"><span>.</span><span>.</span><span>.</span></span>
-            </div>
-            <div className="starting-sub">
-              {language === 'en' ? 'Creating questions and rounds… (one click is enough)' : 'Створюємо питання та раунди… (одного натискання достатньо)'}
-            </div>
-          </div>
-        </div>
-      )}
+      {/* No start overlay (user request): the lobby START button itself
+          shows "Завантаження..." for custom_ai; templates just start. */}
     </div>
   );
 }
