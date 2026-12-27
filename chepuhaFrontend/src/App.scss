@@ -4392,3 +4392,111 @@ body.translated-ltr, body.translated-rtl {
     min-height: 58px !important;
   }
 }
+
+
+/* ============ FLAGS + MAIN SIZE + CREATE/START POLISH (final, 27.12 eve) ============
+   User feedback round: lang contour must be BLACK (not white), active
+   accent much DARKER green, flags BIGGER; logo a bit higher and bigger;
+   menu buttons bigger. Create screen on phones: carousel side items must
+   not overlap the title/arrows (they did — absolute items in a too-short
+   stage), boys must not cover toggles/options (they are behind cards on
+   desktop, but on phones they float over the options column), height fit
+   for short phones. History on phones: home button must not sit ON the
+   card — card leaves a bottom strip. */
+.main-screen .lang-btn {
+  border: 3px solid #000 !important;
+  box-shadow: 0 3px 8px rgba(0,0,0,0.35) !important;
+  width: 78px !important;
+  height: 52px !important;
+}
+.main-screen .lang-btn.active {
+  border: 3px solid #000 !important;
+  box-shadow: 0 0 0 3px #1b7a1b, 0 3px 8px rgba(0,0,0,0.35) !important;
+}
+.main-screen .lang-btn img { transform: scale(1.15) !important; }
+.main-screen .logo-wrapper .logo { width: min(70vw, 1180px) !important; }
+.main-screen { justify-content: flex-start !important; padding-top: clamp(56px, 9vh, 90px) !important; }
+.main-screen .menu-buttons > button {
+  width: min(92vw, 640px) !important;
+  min-height: 72px !important;
+  font-size: clamp(40px, 7vw, 76px) !important;
+}
+@media (max-width: 768px) {
+  .main-screen .lang-btn { width: 66px !important; height: 44px !important; }
+  .main-screen .lang-btn.active { box-shadow: 0 0 0 3px #14661a, 0 3px 8px rgba(0,0,0,0.35) !important; }
+  .main-screen .logo-wrapper .logo { width: min(94vw, 560px) !important; }
+  .main-screen { padding-top: clamp(52px, 8vh, 72px) !important; }
+  .main-screen .menu-buttons > button {
+    width: min(88vw, 480px) !important;
+    min-height: 64px !important;
+    font-size: clamp(34px, 10vw, 48px) !important;
+  }
+  /* Create: carousel stage tall enough that side items never touch the
+     title above or the length title below; side items dimmer/smaller. */
+  .template-carousel { height: 190px !important; min-height: 190px !important; overflow: visible !important; }
+  .carousel-item { font-size: 17px !important; padding: 6px 14px !important; }
+  .carousel-item--center { font-size: 26px !important; }
+  .carousel-item--offset-neg1, .carousel-item--offset-pos1 { opacity: .55 !important; }
+  .carousel-item--offset-neg2, .carousel-item--offset-pos2 { opacity: .3 !important; }
+  .carousel-arrow { position: relative !important; z-index: 5 !important; }
+  .create-options-row { gap: 12px !important; }
+  .game-length-picker { gap: 10px !important; }
+  .length-pill { padding: 8px 20px !important; font-size: 19px !important; }
+  .toggle-option { padding: 10px 14px !important; }
+  .toggle-label { font-size: 19px !important; }
+  /* Boys behind the create column on phones: decorative peek only —
+     never over the toggles/button. */
+  .boy-yellow { bottom: 150px !important; opacity: .5 !important; z-index: 0 !important; }
+  .boy-red { bottom: 8px !important; opacity: .5 !important; z-index: 0 !important; }
+  .create-game-container { position: relative !important; z-index: 2 !important; padding-bottom: 110px !important; }
+}
+@media (max-width: 768px) and (max-height: 800px) {
+  .template-carousel { height: 170px !important; min-height: 170px !important; }
+  .carousel-item--center { font-size: 24px !important; }
+  .main-screen { padding-top: clamp(44px, 7vh, 60px) !important; }
+  .main-screen .menu-buttons > button { min-height: 58px !important; }
+}
+/* History phone: card leaves a clean bottom strip for the home button. */
+@media (max-width: 768px) {
+  .app-view.is-history .history-view .box {
+    height: calc(100dvh - 112px) !important;
+    max-height: calc(100dvh - 112px) !important;
+    margin-bottom: 84px !important;
+  }
+}
+
+/* HISTORY PHONE FIX 2: the history card is centred by its flex wrapper,
+   so a bottom margin alone still leaves the fixed home button ON the
+   card (measured overlap=true at 390/430/320). Give the card an explicit
+   max-height that ends 84px above the viewport bottom and pin the
+   wrapper's free space below the card. */
+@media (max-width: 768px) {
+  .app-view.is-history .history-view {
+    align-items: flex-start !important;
+    padding-top: 40px !important;
+    box-sizing: border-box !important;
+  }
+  .app-view.is-history .history-view .box {
+    height: auto !important;
+    max-height: calc(100dvh - 124px) !important;
+    margin: 0 auto !important;
+  }
+}
+
+
+/* ============ CREATE/HISTORY FINAL FIX (measured from screenshots) ============
+   Carousel items at offset ±2 stick out of the stage on phones and land
+   ON the "ОБЕРІТЬ ІСТОРІЮ" / "ТРИВАЛІСТЬ ГРИ" titles (faint ghost text
+   behind the titles and the length pills) -> hide ±2 on phones, keep ±1
+   dimmed. Boys on the phone create screen sit fixed over the scrolling
+   options column and cover toggle labels/switches -> hide them ONLY on
+   create (they stay in lobby/game/final); desktop create keeps them. */
+@media (max-width: 768px) {
+  .carousel-item--offset-neg2,
+  .carousel-item--offset-pos2 { display: none !important; }
+  .carousel-item--offset-neg1,
+  .carousel-item--offset-pos1 { opacity: .45 !important; }
+  .app-view:has(.create-game-container) .boy { display: none !important; }
+  .app-view:has(.create-game-container) .boy-yellow,
+  .app-view:has(.create-game-container) .boy-red { display: none !important; }
+}

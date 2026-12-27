@@ -936,11 +936,15 @@ function App() {
       });
       setAppState(prev => ({ ...prev, sessionId: newSession.id, selectedTemplate: 'custom_ai' }));
 
-      // Start generating AI questions + web search in background immediately while in lobby
+      // Questions are generated ONCE here (while the room prompt is open),
+      // then packed into the session template — Start never regenerates them.
       const pregenKey = `${newSession.id}|${safeTopic}|${gameLength}|${language}`;
-      pregeneratedAiRef.current = {
-        key: pregenKey,
-        promise: generateCustomQuestions(safeTopic, gameLength, language as 'uk' | 'en')
+      const questionsPromise = generateCustomQuestions(safeTopic, gameLength, language as 'uk' | 'en');
+      pregeneratedAiRef.current = { key: pregenKey, promise: questionsPromise };
+      const generated = await questionsPromise;
+      if (generated && generated.length) {
+        const packedFull = `${packedTemplate}|${generated.join('|')}`;
+        await updateGameSession(newSession.id, { template: packedFull });
       };
 
       const hostColor = AVAILABLE_COLORS[0];
@@ -1118,10 +1122,13 @@ function App() {
     // Flush the loading overlay to the screen BEFORE any await/network:
     // double rAF guarantees the browser paints it, so the very first click
     // is visibly accepted even if generation/API then takes seconds.
-    setAppState(prev => ({ ...prev, isStartingGame: true, error: "" }));
-    await new Promise<void>(resolve =>
-      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
-    );
+    const isAiStart = selectedTemplate === 'custom_ai';
+    if (isAiStart) {
+      setAppState(prev => ({ ...prev, isStartingGame: true, error: "" }));
+      await new Promise<void>(resolve =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      );
+    }
     
     try {
       let gameTemplate = activeTemplate;
@@ -1554,6 +1561,7 @@ function App() {
           cycleColor={cycleColor}
           onStartGame={doGameStart}
           isStartingGame={appState.isStartingGame}
+          isAiStart={selectedTemplate === 'custom_ai'}
         />
       )}
 
@@ -1736,12 +1744,12 @@ function App() {
 
       {/* Explicit loading overlay while the game starts: the lobby button
           alone was easy to miss ("I click and nothing happens for ages"). */}
-      {appState.isStartingGame && (
+      {appState.isStartingGame && selectedTemplate === 'custom_ai' && (
         <div className="starting-overlay" role="status" aria-live="polite">
           <div className="starting-card">
             <div className="starting-spinner" aria-hidden="true" />
             <div className="starting-text">
-              {language === 'en' ? 'Starting game' : 'Запускаємо гру'}
+              {language === 'en' ? 'Loading...' : 'Завантаження...'}
               <span className="starting-dots"><span>.</span><span>.</span><span>.</span></span>
             </div>
             <div className="starting-sub">

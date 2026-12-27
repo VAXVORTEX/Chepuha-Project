@@ -23,6 +23,7 @@ export interface LobbyScreenProps {
   cycleColor: (dir: 1 | -1) => void;
   onStartGame: () => void;
   isStartingGame?: boolean;
+  isAiStart?: boolean;
 }
 
 const LobbyScreen: React.FC<LobbyScreenProps> = ({
@@ -41,7 +42,8 @@ const LobbyScreen: React.FC<LobbyScreenProps> = ({
   playersListRef,
   cycleColor,
   onStartGame,
-  isStartingGame
+  isStartingGame,
+  isAiStart
 }) => {
   return (
     <>
@@ -89,7 +91,7 @@ const LobbyScreen: React.FC<LobbyScreenProps> = ({
         <div className="lobby-actions">
           {isHost ? (
             <Button
-              label={isStartingGame ? (String(t('LOADING' as any) || 'Завантаження...')) : t('START_GAME')}
+              label={isStartingGame && isAiStart ? (String(t('LOADING' as any) || 'Завантаження...')) : t('START_GAME')}
               variant="primary"
               phase={phase}
               onClick={onStartGame}

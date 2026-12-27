@@ -222,8 +222,8 @@
         box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
         /* Leave a clean bottom strip for the home button (fixed, bottom
            left) and language flags (bottom right) — nothing overlaps. */
-        height: calc(100dvh - 104px);
-        max-height: calc(100dvh - 104px);
+        height: calc(100dvh - 150px);
+        max-height: calc(100dvh - 150px);
         width: calc(100% - 16px);
         margin: 0 auto;
     }
