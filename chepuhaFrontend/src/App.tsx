@@ -343,7 +343,11 @@ function App() {
         }
       }
 
-      if (session.template && packedTemplate !== session.template) {
+      // Never strip packed AI questions: if the stored template already
+      // carries questions, keep it exactly as-is (this effect used to
+      // rewrite it without them, forcing a re-generation at start).
+      const alreadyPacked = selectedTemplate === 'custom_ai' && session.template && session.template.split('|').length > 6;
+      if (!alreadyPacked && session.template && packedTemplate !== session.template) {
         updateGameSession(sessionId, { template: packedTemplate }).catch(err => {
           console.error("Failed to update game session template:", err);
         });
@@ -736,12 +740,15 @@ function App() {
       // across phases, so without a reflow restart the fade-in would
       // never replay after the first mount.
       setTimeout(() => {
+        // Restart the enter animation while the view is still fully
+        // transparent, so the new screen fades in from 0 (no frame at
+        // opacity 1 of the OLD class before the swap = no flash, no
+        // broken-frame snap).
         view.classList.remove('screen-out');
-        setShowCustomPrompt(false);        // Restart the enter animation for the incoming main menu.
         view.classList.remove('screen-in');
         void (view as HTMLElement).offsetWidth;
         view.classList.add('screen-in');
-        setAppState(prev => ({
+        setShowCustomPrompt(false);        setAppState(prev => ({
           ...prev,
           phase: Phases.Main,
           didGameStart: false,
@@ -767,7 +774,7 @@ function App() {
           playerColor: "",
         }));
         localStorage.removeItem(STATE_STORAGE_KEY);
-      }, 320);
+      }, 350);
       return;
     }
     setShowCustomPrompt(false);
@@ -1122,11 +1129,14 @@ function App() {
     // Flush the loading overlay to the screen BEFORE any await/network:
     // double rAF guarantees the browser paints it, so the very first click
     // is visibly accepted even if generation/API then takes seconds.
-    const isAiStart = selectedTemplate === 'custom_ai';
-    if (isAiStart) {
-      setAppState(prev => ({ ...prev, isStartingGame: true, error: "" }));
-      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-    }
+    // Show the loading state on the FIRST click, for every template, before
+    // any await: the user must see "Завантаження..." immediately and never
+    // need to click again (previously gated to custom_ai only, so template
+    // starts and joiner-host starts looked completely dead).
+    setAppState(prev => ({ ...prev, isStartingGame: true, error: "" }));
+    await new Promise<void>(resolve =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+    );
     
     try {
       let gameTemplate = activeTemplate;
@@ -1141,7 +1151,7 @@ function App() {
       let packed = `${finalTemplateKey}|${gameLength}|${storyMode ? '1' : '0'}|${hintsEnabled ? '1' : '0'}|${colorHighlight ? '1' : '0'}`;
       
       let firstAiQuestion: string | null = null;
-      if (selectedTemplate === 'custom_ai') {
+      if (actualTemplateKey === 'custom_ai' || selectedTemplate === 'custom_ai') {
         const rawTmpl = session?.template && session.template.startsWith('custom_ai|') ? session.template : '';
         const parts = rawTmpl ? rawTmpl.split('|') : [];
         const topic = (parts[5] || customTopic || 'Своя гра').replace(/\|/g, ' - ').trim();
@@ -1180,9 +1190,25 @@ function App() {
         try { return await fn(); }
         catch (e) { await new Promise(r => setTimeout(r, 700)); return fn(); }
       };
-      const [, createdSheets, roundResult] = await Promise.all([
+      // Idempotent start: if a previous (slow/retried) start already
+      // created sheets/rounds, reuse them instead of duplicating or
+      // hanging on constraints. Fetch once, create only what's missing.
+      let existingSheets: any[] = []; let existingRounds: any[] = [];
+      try {
+        const [sh, rd] = await Promise.all([
+          getStorySheetsBySession(sessionId),
+          getRoundsBySession(sessionId),
+        ]);
+        existingSheets = Array.isArray(sh) ? sh : [];
+        existingRounds = Array.isArray(rd) ? rd : [];
+      } catch { /* fall through to create */ }
+      const missingSheets = sheetsToCreate.filter(s2 => !existingSheets.some(e => String(e.player_id?.id ?? e.player_id) === String(s2.player_id)));
+      const sheetsPromise = missingSheets.length
+        ? withRetry(() => createStorySheetsBatch(missingSheets))
+        : Promise.resolve([] as any[]);
+      const [, newSheetsOnly, roundResult] = await Promise.all([
         withRetry(() => updateGameSession(sessionId, { template: packed })),
-        withRetry(() => createStorySheetsBatch(sheetsToCreate)),
+        sheetsPromise,
         storyMode
           ? Promise.all(
               Array.from({ length: targetGameLength }, (_, i) =>
@@ -1205,6 +1231,7 @@ function App() {
             }))
       ]);
 
+      const createdSheets = [...existingSheets, ...newSheetsOnly] as any[];
       const newSheets = createdSheets.map((s: any) => ({
         playerId: s.player_id as string,
         sheetId: s.id,
@@ -1241,7 +1268,7 @@ function App() {
           firstRoundId = createdRounds[0].id;
         }
       } else {
-        const firstRound = roundResult as any;
+        const firstRound = (existingRounds && existingRounds[0]) || (roundResult as any);
         if (!firstRound) throw new Error('first round missing');
         firstRoundId = firstRound.id;
       }
@@ -1560,7 +1587,7 @@ function App() {
           cycleColor={cycleColor}
           onStartGame={doGameStart}
           isStartingGame={appState.isStartingGame}
-          isAiStart={selectedTemplate === 'custom_ai'}
+          isAiStart={actualTemplateKey === 'custom_ai' || selectedTemplate === 'custom_ai'}
         />
       )}
 

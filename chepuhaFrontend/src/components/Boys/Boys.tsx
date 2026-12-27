@@ -35,10 +35,10 @@ const Boys: React.FC<{ visible?: boolean }> = ({ visible = true }) => {
   return (
     <div className={visible ? undefined : "boys-hidden"}>
       <div className="boy boy-yellow" onClick={() => handleBoyClick('yellow')} aria-label="Music toggle" role="button">
-        <div className={"boy-inner boy-inner-yellow" + (jumping === 'yellow' ? " boy-jump" : "")} />
+        <div className={"boy-inner boy-inner-yellow" + (jumping === 'yellow' ? " boy-jump" : "")} style={visible ? undefined : { backgroundImage: 'none' }} />
       </div>
       <div className="boy boy-red" onClick={() => handleBoyClick('red')} aria-label="Music toggle" role="button">
-        <div className={"boy-inner boy-inner-red" + (jumping === 'red' ? " boy-jump" : "")} />
+        <div className={"boy-inner boy-inner-red" + (jumping === 'red' ? " boy-jump" : "")} style={visible ? undefined : { backgroundImage: 'none' }} />
       </div>
     </div>
   );

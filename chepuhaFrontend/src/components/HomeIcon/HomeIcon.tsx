@@ -8,7 +8,9 @@ interface HomeIconProps {
 
 const HomeIcon = ({ onClick, className }: HomeIconProps) => {
     const [pressed, setPressed] = useState(false);
-    const release = () => setPressed(false);
+    // Keep the pressed look briefly after pointer-up: the click fires right
+    // after release, and clearing instantly made the press invisible.
+    const release = () => { window.setTimeout(() => setPressed(false), 280); };
     return (
         <div
             className={(className || "") + (pressed ? " home-pressed" : "")}

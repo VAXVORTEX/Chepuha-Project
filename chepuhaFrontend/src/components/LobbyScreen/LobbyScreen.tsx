@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Button from '../Button/Button';
 import PlayerList from '../PlayerList/PlayerList';
 import { Player } from '@api/types';
@@ -45,6 +45,23 @@ const LobbyScreen: React.FC<LobbyScreenProps> = ({
   isStartingGame,
   isAiStart
 }) => {
+  // Instant feedback: the very first click flips the button to LOADING
+  // locally, without waiting for parent state / network / template checks.
+  const [clicked, setClicked] = useState(false);
+  const wasStartingRef = useRef(false);
+  useEffect(() => {
+    if (isStartingGame) wasStartingRef.current = true;
+    if (!isStartingGame && wasStartingRef.current) {
+      wasStartingRef.current = false;
+      setClicked(false);
+    }
+  }, [isStartingGame]);
+  const handleStart = () => {
+    if (clicked || isStartingGame) return;
+    setClicked(true);
+    onStartGame();
+  };
+  const showLoading = Boolean(isStartingGame || clicked);
   return (
     <>
       <div className="lobby-timer-display">
@@ -91,12 +108,12 @@ const LobbyScreen: React.FC<LobbyScreenProps> = ({
         <div className="lobby-actions">
           {isHost ? (
             <Button
-              label={isStartingGame && isAiStart ? (String(t('LOADING' as any) || 'Завантаження...')) : t('START_GAME')}
+              label={showLoading ? (String(t('LOADING' as any) || 'Завантаження...')) : t('START_GAME')}
               variant="primary"
               phase={phase}
-              onClick={onStartGame}
-              disabled={players.length < 1 || isStartingGame}
-              loading={isStartingGame}
+              onClick={handleStart}
+              disabled={players.length < 1 || showLoading}
+              loading={showLoading}
             />
           ) : (
             <h3 className="waiting-host-text">{t('WAITING_HOST')}</h3>
