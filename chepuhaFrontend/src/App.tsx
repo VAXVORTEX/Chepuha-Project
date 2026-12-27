@@ -1457,7 +1457,7 @@ function App() {
 
   // Warm the lazy chunks (supabase + game data) right after first paint so
   // entering Create/Join feels instant without blocking the main menu.
-  React.useEffect(() => {
+  useEffect(() => {
     const warm = () => {
       import("@api/supabaseClient").catch(() => {});
       import("./config/templates").catch(() => {});
