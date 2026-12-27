@@ -7,11 +7,17 @@
   align-items: center;
   justify-content: center;
   white-space: nowrap;
-  transition: all 0.2s ease;
+  transition: transform 0.12s ease, opacity 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
   cursor: pointer;
   background: none;
   margin: 0;
   padding: 0;
+  -webkit-tap-highlight-color: transparent;
+
+  /* Gentle press feedback everywhere (no hover-hop, just a soft squash). */
+  &:active:not(:disabled) {
+    transform: scale(0.97);
+  }
 }
 
 .primary {
@@ -28,12 +34,6 @@
     &:hover {
       opacity: 0.85;
       /* No translate hop — it looked jittery. Colour/opacity feedback only. */
-    }
-  }
-
-  @media (max-width: 768px) {
-    &:active {
-      transform: scale(0.98);
     }
   }
 

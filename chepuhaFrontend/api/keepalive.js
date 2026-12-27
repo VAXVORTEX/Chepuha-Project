@@ -13,6 +13,10 @@ export default async function handler(req, res) {
     try {
         // Робимо справжній запит до БД: читаємо лише 1 рядок з таблиці game_sessions
         // Це гарантовано реєструється як активність бази даних у Supabase
+        // Also ping the HF TTS Space so it doesn't fall asleep between games
+        // (cold RVC start is 15-40s; a warm Space answers in ~1s). Best-effort.
+        fetch('https://kikk22320-chepuha-tts.hf.space/debug', { signal: AbortSignal.timeout(8000) }).catch(() => {});
+
         const response = await fetch(`${SUPABASE_URL}/rest/v1/game_sessions?select=id&limit=1`, {
             headers: {
                 'apikey': SUPABASE_ANON_KEY,

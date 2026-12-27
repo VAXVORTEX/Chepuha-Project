@@ -12,12 +12,12 @@
    restart it (that was the old teleport glitch). */
 @keyframes boy-pop-left {
   0% { transform: translate(0, 0) scale(1) rotate(0deg); }
-  45% { transform: translate(-14px, -16px) scale(1.05) rotate(-3deg); }
+  45% { transform: translate(-11px, -10px) scale(1.04) rotate(-2deg); }
   100% { transform: translate(0, 0) scale(1) rotate(0deg); }
 }
 @keyframes boy-pop-right {
   0% { transform: translate(0, 0) scale(1) rotate(0deg); }
-  45% { transform: translate(14px, -16px) scale(1.05) rotate(3deg); }
+  45% { transform: translate(11px, -10px) scale(1.04) rotate(2deg); }
   100% { transform: translate(0, 0) scale(1) rotate(0deg); }
 }
 .boy {
@@ -74,7 +74,15 @@
   background-position: right bottom;
 }
 @media (max-width: 768px) {
-  .boy { width: 64px; height: 88px; opacity: 0.5; }
-  .boy-yellow { left: 8px; bottom: 112px; }
-  .boy-red { right: 8px; bottom: 72px; }
+  /* Phone layout (reworked): boys are fully opaque, bigger and pinned to
+     the bottom corners with a SMALL gap for the home button. Yellow sits
+     ABOVE the home button on the left (home is 64px at left:12/bottom:24,
+     so yellow starts at bottom:96); red hugs the right wall at the floor.
+     They peek from behind cards (z-index above bg, below card content is
+     handled by cards' own stacking) and never cover the centre column. */
+  .boy { width: 92px; height: 120px; opacity: 1; z-index: 3; }
+  .boy-yellow { left: 6px; bottom: 96px; }
+  .boy-red { right: 6px; bottom: 12px; }
+  .boy-inner-yellow.boy-jump { animation-name: boy-pop-left; }
+  .boy-inner-red.boy-jump { animation-name: boy-pop-right; }
 }

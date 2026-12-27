@@ -74,9 +74,14 @@ export default defineConfig({
     chunkSizeWarningLimit: 1000,
     rollupOptions: {
       output: {
-        manualChunks: {
-          vendor: ['react', 'react-dom'],
-          supabase: ['@supabase/supabase-js']
+        // Lazy chunks: supabase and the story templates are code-split so
+        // the first paint (main menu) doesn't pay for them. App.tsx imports
+        // them dynamically where the game flow actually needs them.
+        manualChunks(id) {
+          if (id.includes('node_modules/react-dom') || id.includes('node_modules/react/') || id.includes('node_modules/scheduler')) return 'vendor';
+          if (id.includes('@supabase')) return 'supabase';
+          if (id.includes('config/templates') || id.includes('config/i18n') || id.includes('utils/groq') || id.includes('utils/templateUtils')) return 'game-data';
+          return undefined;
         }
       }
     }

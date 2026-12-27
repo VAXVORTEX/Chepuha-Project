@@ -721,6 +721,43 @@ function App() {
   }, [error]);
 
   const goHome = useCallback(() => {
+    // Brief fade-out of the whole view, THEN swap to the main menu — so
+    // returning home animates instead of snapping. Falls back instantly
+    // if the tab is backgrounded (rAF paused).
+    const view = document.querySelector('.app-view');
+    if (view && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      view.classList.add('screen-out');
+      setTimeout(() => {
+        view.classList.remove('screen-out');
+        setAppState(prev => ({
+          ...prev,
+          phase: Phases.Main,
+          didGameStart: false,
+          isCreatingLobby: false,
+          isLobby: false,
+          isJoining: false,
+          error: "",
+          currentRound: 1,
+          userAnswers: [],
+          sessionId: null,
+          playerId: null,
+          isHost: false,
+          currentRoundId: null,
+          myStorySheetId: null,
+          selectedHistoryGame: null,
+          lobbyCreatedAt: null,
+          roomCode: "",
+          joinedCount: 0,
+          totalCount: 0,
+          playerCount: 0,
+          allStorySheets: [],
+          allStories: [],
+          playerColor: "",
+        }));
+        localStorage.removeItem(STATE_STORAGE_KEY);
+      }, 180);
+      return;
+    }
     setShowCustomPrompt(false);
     setAppState(prev => ({
       ...prev,
@@ -1418,8 +1455,23 @@ function App() {
     return String(aPlayerId) === String(playerId) && String(aRoundId) === String(currentRoundId);
   });
 
+  // Warm the lazy chunks (supabase + game data) right after first paint so
+  // entering Create/Join feels instant without blocking the main menu.
+  React.useEffect(() => {
+    const warm = () => {
+      import("@api/supabaseClient").catch(() => {});
+      import("./config/templates").catch(() => {});
+      import("./utils/groq").catch(() => {});
+    };
+    if ('requestIdleCallback' in window) {
+      (window as any).requestIdleCallback(warm, { timeout: 2500 });
+    } else {
+      setTimeout(warm, 1200);
+    }
+  }, []);
+
   return (
-    <div className={classNames("app-view", phase === Phases.History && "is-history")} lang={language}>
+    <div className={classNames("app-view", "screen-in", phase === Phases.History && "is-history")} lang={language}>
       {roomCode && !didGameStart && isLobby && phase !== Phases.Join && phase !== Phases.History && phase !== Phases.End && (
         <div className="create-game-pc-code-wrapper">
           <GameCode code={roomCode} className="gameCodePos create-code-mobile" />

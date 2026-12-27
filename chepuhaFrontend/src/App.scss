@@ -37,6 +37,26 @@ body.translated-ltr, body.translated-rtl {
   }
 }
 
+/* Screen transitions: every major screen wrapper fades/rises in on mount
+   (goHome / phase changes remount screens, so this plays on navigation,
+   including the smooth return to the main menu). */
+@keyframes screen-in {
+  from { opacity: 0; transform: translateY(14px) scale(0.995); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.screen-in {
+  animation: screen-in 0.32s ease-out both;
+}
+
+.screen-out {
+  animation: screen-out 0.18s ease-in both;
+}
+
+@keyframes screen-out {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(10px) scale(0.995); }
+}
+
 .app-view {
   hyphens: auto;
   word-break: break-all;
@@ -3959,3 +3979,72 @@ body.translated-ltr, body.translated-rtl {
   }
 }
 
+
+
+/* ============ MOBILE REWORK (final block, wins cascade) ============
+   Fixes the phone layout end-to-end. The old mobile rules squeezed the
+   main-menu buttons to 20px, left the boys semi-transparent behind the
+   cards, put the home button mid-air, and kept legacy .yellow-guy-bg /
+   .red-guy-bg ghosts. New scene on phones:
+   - boys (Boys.scss): opaque, bottom corners, yellow above the home btn;
+   - home button: fixed bottom-left, 64px, ALWAYS reachable/tappable;
+   - language flags: fixed bottom-right, clear of the red boy;
+   - main menu: big centred buttons (min 56px tall targets);
+   - legacy guy-bg layers: fully removed (Boys component owns the boys). */
+@media (max-width: 768px) {
+  .yellow-guy-bg, .red-guy-bg { display: none !important; }
+
+  .app-view {
+    justify-content: flex-start !important;
+    padding-top: max(16px, env(safe-area-inset-top, 0px)) !important;
+    padding-bottom: 0 !important;
+    overflow-y: auto !important;
+  }
+
+  /* Home: fixed to the real viewport corner — never buried under cards. */
+  .homeIconPos {
+    position: fixed !important;
+    left: calc(12px + env(safe-area-inset-left, 0px)) !important;
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px)) !important;
+    width: 64px !important;
+    height: 64px !important;
+    min-width: 64px !important;
+    min-height: 64px !important;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+  }
+
+  /* Main menu: readable buttons, proper tap targets, flags bottom-right. */
+  .logo-wrapper { margin-top: 6vh !important; margin-bottom: 18px !important; }
+  .logo-wrapper .logo { width: min(78vw, 340px) !important; height: auto !important; }
+  .menu-buttons { gap: 18px !important; margin-bottom: 0 !important; padding: 0 16px; }
+  .menu-buttons .button {
+    width: min(86vw, 360px) !important;
+    font-size: 34px !important;
+    line-height: 1.15 !important;
+    padding: 10px 6px !important;
+    min-height: 56px !important;
+  }
+  .language-selector {
+    position: fixed !important;
+    right: calc(12px + env(safe-area-inset-right, 0px)) !important;
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px)) !important;
+    left: auto !important;
+    gap: 8px !important;
+    z-index: 10000 !important;
+  }
+  .lang-btn { width: 52px !important; height: 34px !important; }
+
+  /* Create / lobby / game: centre column clear of the corner boys. */
+  .create-game-container, .lobby-container, .game-settings-container {
+    width: 100% !important;
+    padding: 0 12px !important;
+    box-sizing: border-box !important;
+  }
+  .lobby-text { font-size: 34px !important; line-height: 1.15 !important; }
+  .create-options-row { transform: scale(0.62) !important; margin-bottom: -150px !important; }
+  .nickname-input { font-size: 22px !important; height: 60px !important; line-height: 60px !important; }
+
+  .starting-overlay { padding: 24px 16px !important; }
+  .starting-title { font-size: 34px !important; }
+  .starting-sub { font-size: 18px !important; }
+}
