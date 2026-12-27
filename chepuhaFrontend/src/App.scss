@@ -42,7 +42,10 @@ body.translated-ltr, body.translated-rtl {
    including the smooth return to the main menu). */
 @keyframes screen-in {
   from { opacity: 0; transform: translateY(14px) scale(0.995); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+  /* END at the element's own value: on .app-view the base transform is
+     scale(0.67) on desktop — scale(1) here would override it forever
+     ("fill both") and blow the whole UI off-screen. */
+  to { opacity: 1; }
 }
 .screen-in {
   animation: screen-in 0.32s ease-out both;
@@ -53,7 +56,7 @@ body.translated-ltr, body.translated-rtl {
 }
 
 @keyframes screen-out {
-  from { opacity: 1; transform: translateY(0) scale(1); }
+  from { opacity: 1; }
   to { opacity: 0; transform: translateY(10px) scale(0.995); }
 }
 
@@ -4047,4 +4050,164 @@ body.translated-ltr, body.translated-rtl {
   .starting-overlay { padding: 24px 16px !important; }
   .starting-title { font-size: 34px !important; }
   .starting-sub { font-size: 18px !important; }
+}
+
+
+/* ============ LAYOUT FIX (final block, wins cascade) ============
+   Measured with headless Chrome at 1920/1440/768/390/360:
+   - desktop: screen-in no longer overrides app-view scale(0.67);
+   - mobile: app-view height is exactly 100dvh (border-box), so flags/
+     boys/home pinned to the bottom are ON screen;
+   - create screen on phones: code sits in flow above the input (not
+     overlapping it), options stack vertically centred, no fixed 650px
+     scaled row, carousel fully visible. */
+@media (max-width: 768px) {
+  .app-view {
+    box-sizing: border-box !important;
+    height: 100dvh !important;
+    min-height: 100dvh !important;
+    max-height: 100dvh !important;
+  }
+
+  /* Game code: in-flow row above content on create/lobby phones. */
+  .create-game-pc-code-wrapper {
+    position: static !important;
+    width: 100% !important;
+    display: flex !important;
+    justify-content: flex-end !important;
+    padding: 4px 16px 0 !important;
+    box-sizing: border-box !important;
+    pointer-events: auto !important;
+  }
+  .create-game-pc-code-wrapper .gameCodePos,
+  .gameCodePos.create-code-mobile {
+    position: static !important;
+    transform: none !important;
+    text-align: right !important;
+  }
+
+  /* Create screen: centre column, options stacked, carousel visible. */
+  .create-game-container {
+    margin-top: 8px !important;
+    margin-bottom: auto !important;
+    gap: 14px !important;
+    align-items: center !important;
+  }
+  .input-card { width: min(92vw, 420px) !important; }
+  .nickname-input {
+    width: 100% !important;
+    font-size: 20px !important;
+    height: 56px !important;
+    line-height: 1.2 !important;
+  }
+  .create-options-row {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 16px !important;
+    width: 100% !important;
+    max-width: 460px !important;
+    margin: 0 auto !important;
+    padding: 0 12px !important;
+    transform: none !important;
+    position: static !important;
+    left: auto !important;
+    margin-left: 0 !important;
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
+    box-sizing: border-box !important;
+  }
+  .carousel-section {
+    flex: none !important;
+    width: 100% !important;
+    padding-left: 0 !important;
+    align-items: center !important;
+  }
+  .carousel-window { width: min(90vw, 340px) !important; margin: 0 auto !important; }
+  .template-title { white-space: normal !important; text-align: center !important; }
+  .game-settings-section { max-width: 420px !important; margin: 0 auto !important; }
+  .extra-options { max-width: 420px !important; width: 100% !important; }
+
+  /* Main menu buttons never overflow the viewport width. */
+  .menu-buttons .button { max-width: calc(100vw - 32px) !important; }
+}
+
+
+/* ============ CREATE SCREEN MOBILE FIT ============
+   The create column (input + carousel + length + toggles + button) is
+   taller than a phone viewport: make the scrollable column its own
+   scroll area between the fixed code row and the home button, compact
+   the carousel, and keep the primary button reachable. */
+@media (max-width: 768px) {
+  .app-view { overflow-y: auto !important; }
+
+  .create-game-container {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    overflow-y: auto !important;
+    padding-bottom: 96px !important; /* room for fixed home button */
+    margin-bottom: 0 !important;
+  }
+  .create-game-container::-webkit-scrollbar { display: none; }
+
+  /* Carousel: smaller steps so all 5 items fit the phone height. */
+  .template-carousel { height: 210px !important; min-height: 210px !important; }
+  .carousel-item { font-size: 19px !important; padding: 6px 14px !important; }
+  .carousel-item--center { font-size: 24px !important; }
+
+  .extra-options .toggle-option { padding: 8px 12px !important; }
+  .game-length-picker { gap: 8px !important; }
+  .template-title { margin-bottom: 6px !important; }
+}
+
+
+/* ============ CREATE FIT 2 (measured heights) ============
+   Container is 764px on a 390x844 phone, but children stack to ~940px:
+   input wrapper ~95px (inline font-size clamp keeps it tall) + options
+   707px + button. Caps below bring the stack under the viewport. */
+@media (max-width: 768px) {
+  .create-game-container { gap: 8px !important; padding-top: 6px !important; }
+  .create-game-container > div:first-child { flex: none !important; }
+  .create-game-container input {
+    height: 48px !important;
+    font-size: 19px !important;
+    line-height: 1.15 !important;
+    padding-top: 4px !important; padding-bottom: 4px !important;
+  }
+  .create-options-row { gap: 8px !important; }
+  .carousel-section .template-title { margin-bottom: 2px !important; font-size: 24px !important; }
+  .template-carousel { height: 168px !important; min-height: 168px !important; }
+  .carousel-item { font-size: 16px !important; padding: 4px 12px !important; }
+  .carousel-item--center { font-size: 21px !important; }
+  .game-settings-section { gap: 12px !important; }
+  .game-length-picker { gap: 6px !important; }
+  .game-length-picker .template-title { font-size: 24px !important; margin-bottom: 2px !important; }
+  .length-pill { padding: 6px 18px !important; font-size: 17px !important; }
+  .length-option { margin: 0 !important; }
+  .extra-options { gap: 6px !important; }
+  .toggle-option { padding: 6px 12px !important; min-height: 0 !important; }
+  .toggle-label { font-size: 17px !important; }
+  .create-game-container > div:last-child { margin-top: 4px !important; }
+  .create-game-container > div:last-child button { font-size: 30px !important; min-height: 48px !important; }
+}
+
+
+/* ============ CREATE FIT 3 ============ */
+@media (max-width: 768px) {
+  .create-game-pc-code-wrapper { padding-top: 0 !important; padding-bottom: 2px !important; }
+  .create-game-container { margin-top: 0 !important; padding-top: 0 !important; gap: 4px !important; justify-content: flex-start !important; }
+  .template-carousel { height: 150px !important; min-height: 150px !important; }
+  .carousel-arrow { font-size: 16px !important; padding: 0 !important; }
+  .length-pill { padding: 5px 16px !important; }
+}
+
+
+/* ============ CREATE FIT SHORT SCREENS ============ */
+@media (max-width: 768px) and (max-height: 800px) {
+  .template-carousel { height: 128px !important; min-height: 128px !important; }
+  .length-pill { padding: 4px 14px !important; font-size: 16px !important; }
+  .toggle-option { padding: 5px 10px !important; }
+  .toggle-label { font-size: 16px !important; }
+  .create-game-container input { height: 44px !important; }
 }
