@@ -52,13 +52,38 @@ body.translated-ltr, body.translated-rtl {
 }
 
 .screen-out {
-  animation: screen-out 0.18s ease-in both;
+  /* !important: .app-view also carries .screen-in whose 'both'-filled
+     animation wins the cascade over this one — without this the fade-out
+     literally never plays (verified in headless Chrome). */
+  animation: screen-out 0.28s ease-in both !important;
 }
 
 @keyframes screen-out {
-  from { opacity: 1; }
-  to { opacity: 0; transform: translateY(10px) scale(0.995); }
+  from { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+  60% { opacity: 0.35; filter: blur(1.5px); }
+  to { opacity: 0; transform: translateY(10px) scale(0.995); filter: blur(3px); }
 }
+
+/* Reduced motion: same fade, but only opacity (no movement/blur) and a
+   touch quicker — still a smooth transition, never an instant snap. */
+@media (prefers-reduced-motion: reduce) {
+  .screen-out { animation-duration: 0.22s !important; }
+  @keyframes screen-out {
+    from { opacity: 1; }
+    to { opacity: 0; }
+  }
+  .screen-in { animation-duration: 0.22s !important; }
+  @keyframes screen-in {
+    from { opacity: 0.4; }
+    to { opacity: 1; }
+  }
+}
+
+/* Home (back) button press feedback: a soft squash on press — visible on
+   touch (no hover needed) and desktop alike. The inner image also pops. */
+.homeIconPos:active { transform: scale(0.9); }
+.homeIconPos:active img { transform: scale(1.12); }
+.homeIconPos img { transition: transform 0.12s ease; }
 
 .app-view {
   hyphens: auto;
@@ -800,8 +825,10 @@ body.translated-ltr, body.translated-rtl {
   align-items: center;
   cursor: pointer;
   z-index: 10000;
-  transition: transform 0.2s ease, background-color 0.2s ease;
+  transition: transform 0.12s ease, background-color 0.2s ease;
   transform-origin: bottom left;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 
   /* No glow/scale on hover or keyboard focus — it looked lit up on
      the last-topic screen. Same calm look everywhere. */

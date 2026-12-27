@@ -725,10 +725,22 @@ function App() {
     // returning home animates instead of snapping. Falls back instantly
     // if the tab is backgrounded (rAF paused).
     const view = document.querySelector('.app-view');
-    if (view && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    // NOTE: do NOT skip the transition for reduced-motion users — a plain
+    // opacity fade is exactly the low-motion-friendly option; skipping it
+    // made the home button feel dead (instant snap, verified in Chrome).
+    if (view) {
       view.classList.add('screen-out');
+      // Run the fade to completion (280ms) before swapping screens, and
+      // RESTART the enter animation on the main menu by toggling the
+      // class: the element (and its 'both'-filled animation) persists
+      // across phases, so without a reflow restart the fade-in would
+      // never replay after the first mount.
       setTimeout(() => {
         view.classList.remove('screen-out');
+        // Restart the enter animation for the incoming main menu.
+        view.classList.remove('screen-in');
+        void (view as HTMLElement).offsetWidth;
+        view.classList.add('screen-in');
         setAppState(prev => ({
           ...prev,
           phase: Phases.Main,
@@ -755,7 +767,7 @@ function App() {
           playerColor: "",
         }));
         localStorage.removeItem(STATE_STORAGE_KEY);
-      }, 180);
+      }, 300);
       return;
     }
     setShowCustomPrompt(false);
